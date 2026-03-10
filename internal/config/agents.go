@@ -36,6 +36,8 @@ const (
 	// AgentOmp is Oh My Pi (OMP) — Pi fork with hook-based lifecycle.
 	// Inspired by github.com/ProbabilityEngineer/pi-mono gastown integration.
 	AgentOmp AgentPreset = "omp"
+	// AgentKiro is Kiro CLI.
+	AgentKiro AgentPreset = "kiro"
 )
 
 // AgentPresetInfo contains the configuration details for an agent preset.
@@ -426,6 +428,30 @@ var builtinPresets = map[AgentPreset]*AgentPresetInfo{
 		NonInteractive: &NonInteractiveConfig{
 			PromptFlag: "--prompt",
 		},
+	},
+	AgentKiro: {
+		Name:                AgentKiro,
+		Command:             "kiro-cli",
+		Args:                []string{"chat", "-a"},
+		ProcessNames:        []string{"kiro-cli", "kiro-cli-chat", "zsh"}, // Various kiro process names
+		SessionIDEnv:        "",                                           // TBD if kiro supports session env vars
+		ResumeFlag:          "",                                           // No resume support discovered yet
+		ResumeStyle:         "",
+		SupportsHooks:       false, // Kiro instructions file is informational only
+		SupportsForkSession: false,
+		NonInteractive: &NonInteractiveConfig{
+			Subcommand: "chat",
+			PromptFlag: "--agent", // For agent selection
+		},
+		// Runtime defaults
+		PromptMode:         "arg",
+		ConfigDir:          ".kiro",
+		HooksProvider:      "kiro",
+		HooksDir:           ".kiro",
+		HooksSettingsFile:  "kiro-instructions.md",
+		HooksInformational: true, // Instructions only, not executable hooks
+		ReadyDelayMs:       5000,
+		InstructionsFile:   "AGENTS.md",
 	},
 }
 
