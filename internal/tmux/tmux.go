@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/telemetry"
@@ -252,6 +254,19 @@ func (t *Tmux) wrapError(err error, stderr string, args []string) error {
 	return fmt.Errorf("tmux %s: %w", args[0], err)
 }
 
+// resizeToTerminal resizes a tmux session's window to match the creating
+// process's terminal dimensions. Detached sessions default to 80x24 because
+// there is no client attached; this explicitly sets the correct size so that
+// programs launched inside (e.g. kiro-cli) detect the right width.
+func (t *Tmux) resizeToTerminal(name string) {
+	fd := int(os.Stdout.Fd())
+	w, h, err := term.GetSize(fd)
+	if err != nil || w <= 0 || h <= 0 {
+		return
+	}
+	_, _ = t.run("resize-window", "-t", name, "-x", strconv.Itoa(w), "-y", strconv.Itoa(h))
+}
+
 // NewSession creates a new detached tmux session.
 func (t *Tmux) NewSession(name, workDir string) error {
 	if err := validateSessionName(name); err != nil {
@@ -268,6 +283,9 @@ func (t *Tmux) NewSession(name, workDir string) error {
 	// which locks the window at 80x24 even after a client attaches. Override to
 	// "latest" so the window auto-resizes to the attaching client's terminal size.
 	_, _ = t.run("set-option", "-wt", name, "window-size", "latest")
+	// Resize the window to the creating terminal's dimensions so programs
+	// inside the session see the correct width immediately.
+	t.resizeToTerminal(name)
 	return nil
 }
 
@@ -318,6 +336,7 @@ func (t *Tmux) NewSessionWithCommand(name, workDir, command string) error {
 	// which locks the window at 80x24 even after a client attaches. Override to
 	// "latest" so the window auto-resizes to the attaching client's terminal size.
 	_, _ = t.run("set-option", "-wt", name, "window-size", "latest")
+	t.resizeToTerminal(name)
 
 	// Enable remain-on-exit BEFORE command runs so we can inspect exit status
 	_, _ = t.run("set-option", "-t", name, "remain-on-exit", "on")
@@ -391,6 +410,7 @@ func (t *Tmux) NewSessionWithCommandAndEnv(name, workDir, command string, env ma
 	// which locks the window at 80x24 even after a client attaches. Override to
 	// "latest" so the window auto-resizes to the attaching client's terminal size.
 	_, _ = t.run("set-option", "-wt", name, "window-size", "latest")
+	t.resizeToTerminal(name)
 
 	// Enable remain-on-exit BEFORE command runs so we can inspect exit status
 	_, _ = t.run("set-option", "-t", name, "remain-on-exit", "on")
