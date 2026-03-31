@@ -26,8 +26,32 @@ func TestKiroPresetExists(t *testing.T) {
 		t.Errorf("expected hooks provider 'kiro', got '%s'", preset.HooksProvider)
 	}
 
-	if !preset.HooksInformational {
-		t.Error("expected HooksInformational to be true")
+	if preset.HooksInformational {
+		t.Error("expected HooksInformational to be false (kiro agent config hooks are executable)")
+	}
+
+	// Resume support: --resume resumes most recent (like Claude's --continue)
+	if preset.ContinueFlag != "--resume" {
+		t.Errorf("expected ContinueFlag '--resume', got '%s'", preset.ContinueFlag)
+	}
+
+	if preset.ResumeStyle != "flag" {
+		t.Errorf("expected ResumeStyle 'flag', got '%s'", preset.ResumeStyle)
+	}
+
+	// NonInteractive config
+	if preset.NonInteractive == nil {
+		t.Fatal("expected NonInteractive config to be set")
+	}
+	if preset.NonInteractive.PromptFlag != "--no-interactive" {
+		t.Errorf("expected NonInteractive.PromptFlag '--no-interactive', got '%s'", preset.NonInteractive.PromptFlag)
+	}
+
+	// ProcessNames should not include shells
+	for _, name := range preset.ProcessNames {
+		if name == "zsh" || name == "bash" || name == "sh" {
+			t.Errorf("ProcessNames should not include shell '%s'", name)
+		}
 	}
 }
 

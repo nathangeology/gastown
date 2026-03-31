@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/envelope"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/mail"
@@ -1156,6 +1157,16 @@ func runDone(cmd *cobra.Command, args []string) (retErr error) {
 	}
 
 notifyWitness:
+	// Envelope validation: wrap polecat completion with typed Output_Contract.
+	// Skip when rig has no envelope config (legacy mode — Requirement 15.4).
+	// On validation failure: transition to FAILED, log errors, block POLECAT_DONE.
+	// On success: transition to COMPLETED, continue with existing flow.
+	//
+	// Requirements: 1.5, 1.6, 3.2, 3.3, 3.4, 3.5, 15.1, 15.4
+	if err := validatePolecatDoneEnvelope(townRoot, rigName, branch, exitType, g, defaultBranch); err != nil {
+		return fmt.Errorf("envelope output validation failed: %w", err)
+	}
+
 	// Nudge refinery — MR bead is already on main (transaction-based shared main).
 	if mrID != "" {
 		nudgeRefinery(rigName, "MERGE_READY received - check inbox for pending work")
@@ -1893,4 +1904,104 @@ func purgeClosedEphemeralBeads(bd *beads.Beads) {
 	if outStr != "" && outStr != "0" {
 		fmt.Fprintf(os.Stderr, "Purged closed ephemeral beads: %s\n", outStr)
 	}
+}
+
+// validatePolecatDoneEnvelope checks if the rig has envelope config and, if so,
+// creates a polecat envelope at RUNNING state, transitions RUNNING → VALIDATING_OUTPUT,
+// validates the PolecatOutput contract, and transitions to COMPLETED on success or
+// FAILED on validation failure. Returns nil if the rig has no envelope config
+// (legacy mode — Requirement 15.4) or if validation succeeds. Returns an error
+// if output validation fails, which blocks the POLECAT_DONE notification.
+//
+// Requirements: 1.5, 1.6, 3.2, 3.3, 3.4, 3.5, 15.1, 15.4
+func validatePolecatDoneEnvelope(townRoot, rigName, branch, exitType string, g *git.Git, defaultBranch string) error {
+	if rigName == "" {
+		return nil
+	}
+
+	// Check for envelope config on the rig. No config = legacy mode, skip.
+	rigDir := filepath.Join(townRoot, rigName)
+	envCfg := envelope.LoadRigEnvelopeConfig(rigDir)
+	if envCfg == nil {
+		return nil
+	}
+
+	// Look up the polecat envelope definition from the default registry.
+	registry := envelope.NewDefaultRegistry()
+	def, err := registry.Lookup(envelope.RolePolecat)
+	if err != nil {
+		fmt.Printf("%s Envelope registry error: %v (proceeding without envelope)\n",
+			style.Dim.Render("Warning:"), err)
+		return nil
+	}
+
+	// Create envelope instance at RUNNING state (polecat was dispatched by gt sling).
+	// In a full implementation, the envelope would be restored from bead metadata
+	// where gt sling stored it. For now, we create a fresh envelope and fast-forward
+	// to RUNNING to validate the output contract.
+	// TODO: Restore envelope from agent bead metadata (stored by gt sling in task 12.1).
+	env := envelope.New(def, "env-done-"+rigName)
+	// Fast-forward through dispatch states to reach RUNNING.
+	_ = env.Transition(envelope.StateValidatingInput)
+	_ = env.Transition(envelope.StateDispatched)
+	_ = env.Transition(envelope.StateRunning)
+
+	// Transition: RUNNING → VALIDATING_OUTPUT
+	if err := env.Transition(envelope.StateValidatingOutput); err != nil {
+		fmt.Printf("%s Envelope transition error: %v (proceeding without envelope)\n",
+			style.Dim.Render("Warning:"), err)
+		return nil
+	}
+
+	// Build PolecatOutput from available done context.
+	// FilesChanged: best-effort via git diff --name-only against default branch.
+	filesChanged := collectChangedFiles(g, defaultBranch)
+
+	output := envelope.PolecatOutput{
+		Branch:       branch,
+		FilesChanged: filesChanged,
+		TestResults:  envelope.TestResults{}, // TODO: Extract from polecat session logs when available.
+		Status:       exitType,
+	}
+
+	// Validate the output contract.
+	if errs := envelope.ValidateOutput(output); len(errs) > 0 {
+		// Transition to FAILED and log validation errors.
+		_ = env.Transition(envelope.StateFailed)
+		for _, ve := range errs {
+			fmt.Printf("%s Envelope output validation: %s — %s\n",
+				style.Warning.Render("⚠"), ve.Field, ve.Message)
+		}
+		return fmt.Errorf("polecat output contract validation failed (%d errors)", len(errs))
+	}
+
+	// Transition: VALIDATING_OUTPUT → COMPLETED
+	if err := env.Transition(envelope.StateCompleted); err != nil {
+		fmt.Printf("%s Envelope transition error: %v (proceeding without envelope)\n",
+			style.Dim.Render("Warning:"), err)
+		return nil
+	}
+
+	fmt.Printf("%s Envelope: polecat output validated (state=%s)\n",
+		style.Bold.Render("✓"), env.State)
+	return nil
+}
+
+// collectChangedFiles returns the list of files changed on the current branch
+// compared to origin/<defaultBranch>. Returns nil on any error (best-effort).
+func collectChangedFiles(g *git.Git, defaultBranch string) []string {
+	if g == nil || g.WorkDir() == "" {
+		return nil
+	}
+	cmd := exec.Command("git", "diff", "--name-only", "origin/"+defaultBranch+"...HEAD")
+	cmd.Dir = g.WorkDir()
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	raw := strings.TrimSpace(string(out))
+	if raw == "" {
+		return nil
+	}
+	return strings.Split(raw, "\n")
 }

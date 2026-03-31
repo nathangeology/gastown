@@ -7,6 +7,42 @@
   "hooks": {
     "PreToolUse": [
       {
+        "matcher": "Bash(git rebase -i*)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '❌ BLOCKED: Interactive git rebase opens an editor that blocks the session.' && exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash(git rebase --interactive*)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '❌ BLOCKED: Interactive git rebase opens an editor that blocks the session.' && exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash(nohup *)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '❌ BLOCKED: Do not run long-running scripts directly. Sling to a polecat instead.' && exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash(*nohup *)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo '❌ BLOCKED: Do not run long-running scripts directly. Sling to a polecat instead.' && exit 2"
+          }
+        ]
+      },
+      {
         "matcher": "Bash(gh pr create*)",
         "hooks": [
           {

@@ -165,6 +165,7 @@ func (m *Mailbox) listFromDir(beadsDir string) ([]*Message, error) {
 			"--label", "gt:message",
 			"--assignee", id,
 			"--json",
+			"--flat",
 			"--limit", "0",
 		}
 
@@ -211,6 +212,7 @@ func (m *Mailbox) listFromDir(beadsDir string) ([]*Message, error) {
 			"--label", "gt:message",
 			"--label", ccLabel,
 			"--json",
+			"--flat",
 			"--limit", "0",
 		}
 

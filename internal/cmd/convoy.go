@@ -724,6 +724,7 @@ func runConvoyCreate(cmd *cobra.Command, args []string) error {
 	// StripBeadsDir prevents inherited BEADS_DIR from overriding routing.
 
 	// Add 'tracks' relations for each tracked issue
+	// Use town root (parent of .beads/) so bd routing can resolve cross-rig issue IDs
 	trackedCount := 0
 	for _, issueID := range trackedIssues {
 		// Use --type=tracks for non-blocking tracking relation
@@ -1496,7 +1497,7 @@ func findStrandedConvoys(townBeads string) ([]strandedConvoyInfo, error) {
 	stranded := []strandedConvoyInfo{} // Initialize as empty slice for proper JSON encoding
 
 	// List all open convoys
-	out, err := runBdJSON(townBeads, "list", "--type=convoy", "--status=open", "--json")
+	out, err := runBdJSON(townBeads, "list", "--type=convoy", "--status=open", "--json", "--flat")
 	if err != nil {
 		return nil, fmt.Errorf("listing convoys: %w", err)
 	}
@@ -1666,7 +1667,7 @@ func checkAndCloseCompletedConvoys(townBeads string, dryRun bool) ([]struct{ ID,
 	var closed []struct{ ID, Title string }
 
 	// List all open convoys
-	out, err := runBdJSON(townBeads, "list", "--type=convoy", "--status=open", "--json")
+	out, err := runBdJSON(townBeads, "list", "--type=convoy", "--status=open", "--json", "--flat")
 	if err != nil {
 		return nil, fmt.Errorf("listing convoys: %w", err)
 	}
@@ -1927,7 +1928,7 @@ func runConvoyStatus(cmd *cobra.Command, args []string) error {
 
 func showAllConvoyStatus(townBeads string) error {
 	// List all convoy-type issues
-	out, err := runBdJSON(townBeads, "list", "--type=convoy", "--status=open", "--json")
+	out, err := runBdJSON(townBeads, "list", "--type=convoy", "--status=open", "--json", "--flat")
 	if err != nil {
 		return fmt.Errorf("listing convoys: %w", err)
 	}
@@ -1973,8 +1974,8 @@ func runConvoyList(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// List convoy-type issues.
-	listArgs := []string{"list", "--type=convoy", "--json"}
+	// List convoy-type issues
+	listArgs := []string{"list", "--type=convoy", "--json", "--flat"}
 	if convoyListStatus != "" {
 		listArgs = append(listArgs, "--status="+convoyListStatus)
 	} else if convoyListAll {

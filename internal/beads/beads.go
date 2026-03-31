@@ -408,6 +408,13 @@ func (b *Beads) Init(prefix string) error {
 }
 
 // run executes a bd command and returns stdout.
+// DefaultBDTimeout is the maximum time a bd command is allowed to run before
+// being killed. This prevents hung Dolt queries from blocking the entire
+// agent session indefinitely (the UE+ cascade that took down the mayor).
+// 2 minutes is generous for any single bd operation — most complete in <1s,
+// but bulk operations (purge, large list queries) can take longer.
+const DefaultBDTimeout = 2 * time.Minute
+
 func (b *Beads) run(args ...string) (_ []byte, retErr error) {
 	start := time.Now()
 	// Declare buffers before defer so the closure captures them after cmd.Run.
@@ -433,7 +440,13 @@ func (b *Beads) run(args ...string) (_ []byte, retErr error) {
 	// Always explicitly set BEADS_DIR to prevent inherited env vars from
 	// causing prefix mismatches. Use explicit beadsDir if set, otherwise
 	// resolve from working directory.
-	cmd := exec.Command("bd", fullArgs...) //nolint:gosec // G204: bd is a trusted internal tool
+	//
+	// Use CommandContext with a timeout to prevent hung Dolt queries from
+	// blocking forever. Without this, a stuck Dolt server puts the process
+	// into uninterruptible sleep (UE+) that cascades into a full system freeze.
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultBDTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bd", fullArgs...) //nolint:gosec // G204: bd is a trusted internal tool
 	util.SetDetachedProcessGroup(cmd)
 	cmd.Dir = b.workDir
 
@@ -457,7 +470,9 @@ func (b *Beads) run(args ...string) (_ []byte, retErr error) {
 		}
 		stdout.Reset()
 		stderr.Reset()
-		cmd = exec.Command("bd", retryArgs...) //nolint:gosec // G204: bd is a trusted internal tool
+		retryCtx, retryCancel := context.WithTimeout(context.Background(), DefaultBDTimeout)
+		defer retryCancel()
+		cmd = exec.CommandContext(retryCtx, "bd", retryArgs...) //nolint:gosec // G204: bd is a trusted internal tool
 		util.SetDetachedProcessGroup(cmd)
 		cmd.Dir = b.workDir
 		cmd.Env = runEnv
@@ -468,6 +483,10 @@ func (b *Beads) run(args ...string) (_ []byte, retErr error) {
 	}
 
 	if err != nil {
+		// Distinguish timeout from other errors for clearer diagnostics.
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("bd command timed out after %s (args: %v): %w", DefaultBDTimeout, args, err)
+		}
 		return nil, b.wrapError(err, stderr.String(), args)
 	}
 
@@ -495,7 +514,9 @@ func (b *Beads) runWithRouting(args ...string) (_ []byte, retErr error) { //noli
 	runEnv := b.buildRoutingEnv()
 	fullArgs := MaybePrependAllowStaleWithEnv(runEnv, args)
 
-	cmd := exec.Command("bd", fullArgs...) //nolint:gosec // G204: bd is a trusted internal tool
+	ctx, cancel := context.WithTimeout(context.Background(), DefaultBDTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "bd", fullArgs...) //nolint:gosec // G204: bd is a trusted internal tool
 	util.SetDetachedProcessGroup(cmd)
 	cmd.Dir = b.workDir
 
@@ -507,6 +528,9 @@ func (b *Beads) runWithRouting(args ...string) (_ []byte, retErr error) { //noli
 
 	err := cmd.Run()
 	if err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			return nil, fmt.Errorf("bd command timed out after %s (args: %v): %w", DefaultBDTimeout, args, err)
+		}
 		return nil, b.wrapError(err, stderr.String(), args)
 	}
 

@@ -1,8 +1,10 @@
 package witness
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/mail"
 	"github.com/steveyegge/gastown/internal/mayor"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/review"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/tmux"
@@ -261,6 +264,12 @@ func TransitionPolecatToIdle(workDir, agentBeadID string) error {
 
 // handlePolecatDonePendingMR handles a POLECAT_DONE when there's a pending MR.
 // Creates a cleanup wisp, sends MERGE_READY to the Refinery, and nudges it.
+//
+// Review Pipeline Integration (agent-envelopes):
+// Before proceeding to the refinery, checks if a review pipeline is configured
+// for this rig. If enabled, runs the pipeline stages (static analysis, security
+// review, quality review). The pipeline is fail-open: infrastructure errors
+// fall through to merge. Only REQUEST_CHANGES verdicts block the merge.
 func handlePolecatDonePendingMR(bd *BdCli, workDir, rigName string, payload *PolecatDonePayload, result *HandlerResult) *HandlerResult {
 	wispID, err := createCleanupWisp(bd, workDir, payload.PolecatName, payload.IssueID, payload.Branch)
 	if err != nil {
@@ -273,12 +282,118 @@ func handlePolecatDonePendingMR(bd *BdCli, workDir, rigName string, payload *Pol
 		return result
 	}
 
+	// Review pipeline intercept: check if review pipeline is enabled for this rig.
+	// Rigs without pipeline config skip review entirely (backward-compatible).
+	pipelineCfg := review.LoadConfig(workDir, rigName)
+	if pipelineCfg != nil && pipelineCfg.Enabled {
+		diff := getDiffForBranch(workDir, rigName, payload.Branch)
+		input := review.StageInput{
+			Diff:    diff,
+			Branch:  payload.Branch,
+			IssueID: payload.IssueID,
+			RigName: rigName,
+			WorkDir: workDir,
+		}
+		// Resolve LLM caller from town/rig agent config. This uses the same
+		// agent resolution as session startup, so swapping default_agent or
+		// setting role_agents automatically changes which CLI the reviewers use.
+		townRoot, _ := workspace.Find(workDir)
+		rigPath := filepath.Join(townRoot, rigName)
+		llmCaller := review.NewCLILLMCaller(townRoot, rigPath, "")
+		pipeline := review.NewPipeline(pipelineCfg, llmCaller)
+		if pipeline != nil {
+			pipelineResult, pipelineErr := pipeline.Run(context.Background(), input)
+			if pipelineErr != nil {
+				// Pipeline error → fall through to existing flow (fail-open).
+				log.Printf("review pipeline error for %s: %v, proceeding to merge", payload.PolecatName, pipelineErr)
+			} else if pipelineResult.FinalVerdict == review.VerdictRequestChanges {
+				// Send feedback to polecat, don't proceed to refinery.
+				sendReviewFeedback(workDir, rigName, payload, pipelineResult)
+				result.Handled = true
+				result.WispCreated = wispID
+				result.Action = fmt.Sprintf("review pipeline REQUEST_CHANGES for %s (cycle=%d) — feedback sent to polecat, merge blocked",
+					payload.PolecatName, pipelineResult.CycleCount)
+				return result
+			} else {
+				// APPROVE → record results on bead metadata, continue to refinery.
+				recordReviewResults(bd, workDir, payload.IssueID, pipelineResult)
+			}
+		}
+	}
+
 	notifyRefineryMergeReady(workDir, rigName, result)
 
 	result.Handled = true
 	result.WispCreated = wispID
 	result.Action = fmt.Sprintf("deferred cleanup for %s (pending MR=%s, nudged refinery)", payload.PolecatName, payload.MRID)
 	return result
+}
+
+// getDiffForBranch returns the unified diff between the rig's default branch
+// and the polecat's feature branch. Returns an empty string if the diff cannot
+// be computed (fail-open: an empty diff means reviewers see nothing to reject).
+func getDiffForBranch(workDir, rigName, branch string) string {
+	townRoot, err := workspace.Find(workDir)
+	if err != nil || townRoot == "" {
+		return ""
+	}
+
+	// Determine the default branch for this rig.
+	defaultBranch := "main"
+	if rigCfg, err := rig.LoadRigConfig(filepath.Join(townRoot, rigName)); err == nil && rigCfg.DefaultBranch != "" {
+		defaultBranch = rigCfg.DefaultBranch
+	}
+
+	// Use git diff to get the unified diff between default branch and feature branch.
+	diff, err := util.ExecWithOutput(workDir, "git", "diff", "origin/"+defaultBranch+"..."+branch)
+	if err != nil {
+		log.Printf("review pipeline: failed to get diff for branch %s: %v", branch, err)
+		return ""
+	}
+	return diff
+}
+
+// sendReviewFeedback nudges the originating polecat with typed review feedback.
+// Uses nudge (not mail) per communication hygiene — the polecat is alive and
+// will pick up the feedback immediately.
+func sendReviewFeedback(workDir, rigName string, payload *PolecatDonePayload, pipelineResult *review.PipelineResult) {
+	initRegistryFromWorkDir(workDir)
+	sessionName := session.PolecatSessionName(session.PrefixFor(rigName), payload.PolecatName)
+
+	// Build a concise feedback message from the pipeline findings.
+	var sb strings.Builder
+	sb.WriteString(fmt.Sprintf("REVIEW_FEEDBACK: branch=%s issue=%s verdict=REQUEST_CHANGES cycle=%d\n",
+		payload.Branch, payload.IssueID, pipelineResult.CycleCount))
+	for _, sr := range pipelineResult.StageResults {
+		if sr.Verdict == review.VerdictRequestChanges {
+			sb.WriteString(fmt.Sprintf("  stage=%s: %s\n", sr.StageName, sr.Feedback))
+			for _, f := range sr.Findings {
+				sb.WriteString(fmt.Sprintf("    [%s] %s:%d %s\n", f.Severity, f.FilePath, f.LineStart, f.Description))
+			}
+		}
+	}
+	sb.WriteString("Fix the issues and resubmit with 'gt done'.")
+
+	t := tmux.NewTmux()
+	if err := t.NudgeSession(sessionName, sb.String()); err != nil {
+		log.Printf("review pipeline: failed to nudge polecat %s with feedback: %v", payload.PolecatName, err)
+	}
+}
+
+// recordReviewResults stores the pipeline results as a label on the issue bead
+// so there's a permanent record of the review outcome. Uses bd update --add-label
+// to attach structured review metadata without modifying the bead description.
+func recordReviewResults(bd *BdCli, workDir, issueID string, pipelineResult *review.PipelineResult) {
+	if issueID == "" {
+		return
+	}
+	label := fmt.Sprintf("review:%s:cycles:%d:stages:%d",
+		string(pipelineResult.FinalVerdict),
+		pipelineResult.CycleCount,
+		len(pipelineResult.StageResults))
+	if err := bd.Run(workDir, "update", issueID, "--add-label", label); err != nil {
+		log.Printf("review pipeline: failed to record results on bead %s: %v", issueID, err)
+	}
 }
 
 // notifyRefineryMergeReady emits a MERGE_READY channel event and nudges the

@@ -432,24 +432,24 @@ var builtinPresets = map[AgentPreset]*AgentPresetInfo{
 	AgentKiro: {
 		Name:                AgentKiro,
 		Command:             "kiro-cli",
-		Args:                []string{"chat", "-a"},
-		ProcessNames:        []string{"kiro-cli", "kiro-cli-chat", "zsh"}, // Various kiro process names
-		SessionIDEnv:        "",                                           // TBD if kiro supports session env vars
-		ResumeFlag:          "",                                           // No resume support discovered yet
-		ResumeStyle:         "",
-		SupportsHooks:       false, // Kiro instructions file is informational only
+		Args:                []string{"chat", "-a", "--agent", "gastown"},
+		ProcessNames:        []string{"kiro-cli", "kiro-cli-chat"}, // Kiro CLI process names
+		SessionIDEnv:        "",                                    // Kiro doesn't expose session ID via env var
+		ResumeFlag:          "",                                    // No --resume <id> support; use ContinueFlag for most-recent
+		ContinueFlag:        "--resume",                            // Resumes most recent conversation (kiro-cli chat --resume)
+		ResumeStyle:         "flag",
+		SupportsHooks:       true,  // Kiro agent config supports agentSpawn/userPromptSubmit hooks
 		SupportsForkSession: false,
 		NonInteractive: &NonInteractiveConfig{
-			Subcommand: "chat",
-			PromptFlag: "--agent", // For agent selection
+			PromptFlag: "--no-interactive", // Non-interactive mode flag
 		},
 		// Runtime defaults
 		PromptMode:         "arg",
 		ConfigDir:          ".kiro",
 		HooksProvider:      "kiro",
-		HooksDir:           ".kiro",
-		HooksSettingsFile:  "kiro-instructions.md",
-		HooksInformational: true, // Instructions only, not executable hooks
+		HooksDir:           ".kiro/agents",
+		HooksSettingsFile:  "gastown.json",
+		HooksInformational: false, // Agent config hooks are executable (agentSpawn, userPromptSubmit)
 		ReadyDelayMs:       5000,
 		InstructionsFile:   "AGENTS.md",
 	},

@@ -53,6 +53,8 @@ func NewAdapter(agentType string) AgentAdapter {
 		return &ClaudeCodeAdapter{}
 	case "opencode":
 		return &OpenCodeAdapter{}
+	case "kiro":
+		return &ClaudeCodeAdapter{} // Kiro CLI uses the same JSONL conversation log format
 	default:
 		return nil
 	}

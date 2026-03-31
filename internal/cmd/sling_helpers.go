@@ -274,6 +274,7 @@ type beadFieldUpdates struct {
 	MergeStrategy    string // Convoy merge strategy: "direct", "mr", "local"
 	ConvoyOwned      bool   // Convoy has gt:owned label (caller-managed lifecycle)
 	FormulaVars      string // Newline-separated key=value pairs for formula template substitution
+	EnvelopeState    string // JSON-serialized envelope state for agent envelope tracking
 }
 
 // storeFieldsInBead performs a single read-modify-write to update all attachment fields
@@ -353,6 +354,9 @@ func storeFieldsInBead(beadID string, updates beadFieldUpdates) error {
 	}
 	if updates.FormulaVars != "" {
 		fields.FormulaVars = updates.FormulaVars
+	}
+	if updates.EnvelopeState != "" {
+		fields.EnvelopeState = updates.EnvelopeState
 	}
 
 	// Write back once

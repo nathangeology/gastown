@@ -332,7 +332,17 @@ func extractBaseName(cmdline string) string {
 
 // isKnownAgent returns true if the command is a recognized agent runtime.
 func isKnownAgent(base string) bool {
-	return config.IsKnownPreset(base)
+	if config.IsKnownPreset(base) {
+		return true
+	}
+	// Also check against command names (e.g., "kiro-cli" → preset "kiro")
+	for _, name := range config.ListAgentPresets() {
+		preset := config.GetAgentPresetByName(name)
+		if preset != nil && filepath.Base(preset.Command) == base {
+			return true
+		}
+	}
+	return false
 }
 
 // isAgentWrapper returns true if the command is a runtime wrapper (node, bun, etc.)

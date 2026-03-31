@@ -1,0 +1,27 @@
+# 2026/03/20 15:40:00.421658 [TestPropertyTransitionEventCompleteness] [rapid] draw pathLen: 5
+# 2026/03/20 15:40:00.421662 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:40:00.421663 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:40:00.421665 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:40:00.421666 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 1
+# 2026/03/20 15:40:00.421666 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 1
+# 2026/03/20 15:40:00.421669 [TestPropertyTransitionEventCompleteness] step 4: valid transition TIMED_OUT→ESCALATED returned error: invalid transition from TIMED_OUT to ESCALATED: retries remaining (0/100)
+# 
+v0.4.8#2945605051588753434
+0x0
+0x6b74f03291620
+0x4
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x1

@@ -1,0 +1,34 @@
+# 2026/03/20 15:53:12.507467 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw nConvoys: 0
+# 2026/03/20 15:53:12.507471 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw timestamp: 1000000000
+# 2026/03/20 15:53:12.507472 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw metricsLen: 0
+# 2026/03/20 15:53:12.507472 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw escalationCount: 0
+# 2026/03/20 15:53:12.507473 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw agentHealthLen: 0
+# 2026/03/20 15:53:12.507475 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw llmDecisionsLen: 0
+# 2026/03/20 15:53:12.507475 [TestPropertySerializationRoundTrip/TickReport] [rapid] draw duration: 0
+# 2026/03/20 15:53:12.507494 [TestPropertySerializationRoundTrip/TickReport] TickReport: round-trip mismatch
+# original: {Timestamp:2001-09-09 01:46:40 +0000 UTC Metrics:map[] ConvoyStatuses:[] EscalationCount:0 AgentHealth:map[] LLMDecisions:[] Duration:0s}
+# got:      {Timestamp:2001-09-09 01:46:40 +0000 UTC Metrics:map[] ConvoyStatuses:[] EscalationCount:0 AgentHealth:map[] LLMDecisions:[] Duration:0s}
+# JSON:     {"timestamp":"2001-09-09T01:46:40Z","metrics":{},"convoy_statuses":[],"escalation_count":0,"agent_health":{},"duration":0}
+# 
+v0.4.8#1407386174622928787
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
