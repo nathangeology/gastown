@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+# +++ skill +++
+# name = "read-pdf"
+# description = "Extract plain text from PDF files"
+# usage = "gt skill exec read-pdf <file.pdf>"
+# version = "1"
+# +++ end +++
+
+import sys
+
+if len(sys.argv) < 2:
+    print("Usage: gt skill exec read-pdf <file.pdf>", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    import pdfplumber
+except ImportError:
+    try:
+        from PyPDF2 import PdfReader
+        reader = PdfReader(sys.argv[1])
+        for page in reader.pages:
+            text = page.extract_text()
+            if text:
+                print(text)
+        sys.exit(0)
+    except ImportError:
+        print("requires: python3, pdfplumber (or PyPDF2). Install with: pip install pdfplumber", file=sys.stderr)
+        sys.exit(1)
+
+with pdfplumber.open(sys.argv[1]) as pdf:
+    for page in pdf.pages:
+        text = page.extract_text()
+        if text:
+            print(text)

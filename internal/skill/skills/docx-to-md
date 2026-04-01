@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+# +++ skill +++
+# name = "docx-to-md"
+# description = "Convert .docx files to markdown"
+# usage = "gt skill exec docx-to-md <file.docx>"
+# version = "1"
+# +++ end +++
+
+import sys
+
+if len(sys.argv) < 2:
+    print("Usage: gt skill exec docx-to-md <file.docx>", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    from docx import Document
+except ImportError:
+    print("requires: python3, python-docx. Install with: pip install python-docx", file=sys.stderr)
+    sys.exit(1)
+
+doc = Document(sys.argv[1])
+for p in doc.paragraphs:
+    style = p.style.name if p.style else ""
+    text = p.text
+    if not text.strip():
+        print()
+        continue
+    if style.startswith("Heading 1"):
+        print(f"# {text}")
+    elif style.startswith("Heading 2"):
+        print(f"## {text}")
+    elif style.startswith("Heading 3"):
+        print(f"### {text}")
+    elif style.startswith("Heading 4"):
+        print(f"#### {text}")
+    elif style.startswith("List Bullet") or style.startswith("List Number"):
+        print(f"- {text}")
+    else:
+        # Apply inline formatting
+        parts = []
+        for run in p.runs:
+            t = run.text
+            if not t:
+                continue
+            if run.bold and run.italic:
+                t = f"***{t}***"
+            elif run.bold:
+                t = f"**{t}**"
+            elif run.italic:
+                t = f"*{t}*"
+            parts.append(t)
+        print("".join(parts) if parts else text)

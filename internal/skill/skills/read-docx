@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# +++ skill +++
+# name = "read-docx"
+# description = "Extract plain text from .docx files"
+# usage = "gt skill exec read-docx <file.docx>"
+# version = "1"
+# +++ end +++
+
+import sys
+
+if len(sys.argv) < 2:
+    print("Usage: gt skill exec read-docx <file.docx>", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    from docx import Document
+except ImportError:
+    print("requires: python3, python-docx. Install with: pip install python-docx", file=sys.stderr)
+    sys.exit(1)
+
+doc = Document(sys.argv[1])
+for p in doc.paragraphs:
+    print(p.text)
