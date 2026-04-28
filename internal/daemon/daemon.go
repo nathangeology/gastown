@@ -855,6 +855,11 @@ func (d *Daemon) heartbeat(state *State) {
 	// branches persist indefinitely. This cleans them up periodically.
 	d.pruneStaleBranches()
 
+	// 13b. Check rig idle timeouts and auto-idle inactive rigs.
+	// Uses tmux session_activity to detect inactivity. Only runs when
+	// idle_policy is enabled in town or rig settings.
+	d.checkRigIdleTimeouts()
+
 	// 14. Dispatch scheduled work (capacity-controlled polecat dispatch).
 	// Shells out to `gt scheduler run` to avoid circular import between daemon and cmd.
 	// Pressure-gated: polecats are the primary resource consumers.
@@ -1848,6 +1853,8 @@ func (d *Daemon) isRigOperational(rigName string) (bool, string) {
 		return false, "rig is parked"
 	case "docked":
 		return false, "rig is docked"
+	case "idled":
+		return false, "rig is idled"
 	}
 
 	// Check rig bead labels (global/synced docked status)
@@ -2696,6 +2703,149 @@ func (d *Daemon) pruneStaleBranches() {
 
 	// Also prune in the town root itself (mayor clone)
 	pruneInDir(d.config.TownRoot, "town-root")
+}
+
+// checkRigIdleTimeouts checks all rigs for inactivity and auto-idles them
+// when the idle_policy is enabled and the timeout has elapsed.
+// Activity is measured by tmux session_activity on witness and refinery sessions.
+func (d *Daemon) checkRigIdleTimeouts() {
+	// Load town settings for idle policy
+	settings, err := agentconfig.LoadTownSettings(d.config.TownRoot)
+	if err != nil {
+		d.logger.Printf("Warning: failed to load town settings for idle check: %v", err)
+		return
+	}
+
+	t := d.tmux
+
+	for _, rigName := range d.getKnownRigs() {
+		// Resolve effective idle policy (rig overrides town)
+		policy := d.resolveIdlePolicy(settings, rigName)
+		if policy == nil || !policy.IdlePolicyEnabled() {
+			continue
+		}
+
+		// Skip rigs that are already non-operational (parked, docked, idled)
+		if operational, _ := d.isRigOperational(rigName); !operational {
+			continue
+		}
+
+		timeout := policy.IdleTimeoutDuration()
+
+		// Check witness and refinery session activity
+		witnessSession := session.WitnessSessionName(session.PrefixFor(rigName))
+		refinerySession := session.RefinerySessionName(session.PrefixFor(rigName))
+
+		witnessRunning, _ := t.HasSession(witnessSession)
+		refineryRunning, _ := t.HasSession(refinerySession)
+
+		// If neither is running, nothing to idle
+		if !witnessRunning && !refineryRunning {
+			continue
+		}
+
+		// Check if any active polecats exist — don't idle rigs with working polecats
+		if d.rigHasActivePolecats(rigName) {
+			continue
+		}
+
+		// Get the most recent activity across both sessions
+		var lastActivity time.Time
+		if witnessRunning {
+			if activity, err := t.GetSessionActivity(witnessSession); err == nil {
+				if activity.After(lastActivity) {
+					lastActivity = activity
+				}
+			}
+		}
+		if refineryRunning {
+			if activity, err := t.GetSessionActivity(refinerySession); err == nil {
+				if activity.After(lastActivity) {
+					lastActivity = activity
+				}
+			}
+		}
+
+		if lastActivity.IsZero() {
+			continue
+		}
+
+		idle := time.Since(lastActivity)
+		if idle < timeout {
+			continue
+		}
+
+		// Auto-idle this rig
+		d.logger.Printf("Auto-idling rig %s (idle for %s, threshold %s)", rigName, idle.Round(time.Second), timeout)
+
+		// Set idled status in wisp layer
+		wispCfg := wisp.NewConfig(d.config.TownRoot, rigName)
+		if err := wispCfg.Set("status", "idled"); err != nil {
+			d.logger.Printf("Error setting idled status for %s: %v", rigName, err)
+			continue
+		}
+
+		// Stop witness session
+		if witnessRunning {
+			if err := t.KillSessionWithProcesses(witnessSession); err != nil {
+				d.logger.Printf("Error stopping witness for idled rig %s: %v", rigName, err)
+			}
+		}
+
+		// Stop refinery session
+		if refineryRunning {
+			if err := t.KillSessionWithProcesses(refinerySession); err != nil {
+				d.logger.Printf("Error stopping refinery for idled rig %s: %v", rigName, err)
+			}
+		}
+
+		// Log the idle event
+		_ = events.LogFeed(events.TypeRigIdled, "daemon", map[string]interface{}{
+			"rig":           rigName,
+			"idle_duration": idle.String(),
+			"threshold":     timeout.String(),
+		})
+	}
+}
+
+// resolveIdlePolicy returns the effective idle policy for a rig.
+// Rig-level policy overrides town-level policy.
+func (d *Daemon) resolveIdlePolicy(townSettings *agentconfig.TownSettings, rigName string) *agentconfig.IdlePolicy {
+	// Check rig-level settings first
+	rigPath := filepath.Join(d.config.TownRoot, rigName)
+	rigSettings, err := agentconfig.LoadRigSettings(filepath.Join(rigPath, "settings"))
+	if err == nil && rigSettings != nil && rigSettings.IdlePolicy != nil {
+		return rigSettings.IdlePolicy
+	}
+
+	// Fall back to town-level
+	if townSettings != nil {
+		return townSettings.IdlePolicy
+	}
+	return nil
+}
+
+// rigHasActivePolecats checks if a rig has any polecats with active tmux sessions.
+func (d *Daemon) rigHasActivePolecats(rigName string) bool {
+	polecatsDir := filepath.Join(d.config.TownRoot, rigName, "polecats")
+	entries, err := os.ReadDir(polecatsDir)
+	if err != nil {
+		return false
+	}
+
+	prefix := session.PrefixFor(rigName)
+	t := d.tmux
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		sessionName := fmt.Sprintf("%s-polecat-%s", prefix, entry.Name())
+		if exists, _ := t.HasSession(sessionName); exists {
+			return true
+		}
+	}
+	return false
 }
 
 // dispatchQueuedWork shells out to `gt scheduler run` to dispatch scheduled beads.

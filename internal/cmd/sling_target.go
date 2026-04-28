@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/tmux"
 	"github.com/steveyegge/gastown/internal/workspace"
@@ -181,12 +182,24 @@ func resolveTarget(target string, opts ResolveTargetOptions) (*ResolvedTarget, e
 	// Rig target (auto-spawn polecat)
 	if rigName, isRig := IsRigName(target); isRig {
 		// Check if rig is parked or docked before dispatching (gt-4owfd.1, gt-11y)
+		// Auto-boot idled rigs transparently (gs-v52).
 		townRoot := opts.TownRoot
 		if townRoot == "" {
 			townRoot, _ = workspace.FindFromCwd()
 		}
 		if townRoot != "" {
-			if blocked, reason := IsRigParkedOrDocked(townRoot, rigName); blocked {
+			if IsRigIdled(townRoot, rigName) {
+				policy := resolveIdlePolicyForRig(townRoot, rigName)
+				if policy != nil && policy.AutoBootOnSlingEnabled() {
+					AutoBootIdledRig(townRoot, rigName)
+					_ = events.LogFeed(events.TypeRigUnidled, "sling", map[string]interface{}{
+						"rig":    rigName,
+						"reason": "sling",
+					})
+				} else {
+					return nil, fmt.Errorf("cannot sling to idled rig %q (auto_boot_on_sling disabled)\ngt rig unidle %s", rigName, rigName)
+				}
+			} else if blocked, reason := IsRigParkedOrDocked(townRoot, rigName); blocked {
 				undoCmd := "gt rig unpark"
 				if reason == "docked" {
 					undoCmd = "gt rig undock"

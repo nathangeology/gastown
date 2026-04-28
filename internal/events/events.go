@@ -74,6 +74,10 @@ const (
 	TypeSchedulerDispatch       = "scheduler_dispatch"        // Bead dispatched from scheduler
 	TypeSchedulerDispatchFailed = "scheduler_dispatch_failed" // Bead dispatch failed (requeued)
 	TypeSchedulerCloseRetry     = "scheduler_close_retry"     // Context close needed last-resort attempt
+
+	// Rig lifecycle events
+	TypeRigIdled   = "rig_idled"   // Rig auto-idled due to inactivity
+	TypeRigUnidled = "rig_unidled" // Rig auto-booted from idled state
 )
 
 // EventsFile is the name of the raw events log.

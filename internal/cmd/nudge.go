@@ -508,6 +508,21 @@ func runNudge(cmd *cobra.Command, args []string) (retErr error) {
 			return err
 		}
 
+		// Auto-boot idled rigs when nudging their agents (gs-v52)
+		if townRoot != "" && IsRigIdled(townRoot, rigName) {
+			policy := resolveIdlePolicyForRig(townRoot, rigName)
+			if policy != nil && policy.AutoBootOnNudgeEnabled() {
+				AutoBootIdledRig(townRoot, rigName)
+				_ = events.LogFeed(events.TypeRigUnidled, "nudge", map[string]interface{}{
+					"rig":    rigName,
+					"reason": "nudge",
+					"target": target,
+				})
+				// Boot the rig so sessions come up
+				wakeRigAgents(rigName)
+			}
+		}
+
 		var sessionName string
 
 		// Check if this is a crew address (polecatName starts with "crew/")

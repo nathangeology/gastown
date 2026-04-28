@@ -690,8 +690,9 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 //   - ⚫ = nothing running (stopped)
 //   - 🅿️ = parked (intentionally paused)
 //   - 🛑 = docked (global shutdown)
+//   - 💤 = idled (auto-paused due to inactivity)
 func GetRigLED(hasWitness, hasRefinery bool, opState string) string {
-	// Check operational state FIRST — parked/docked overrides session state.
+	// Check operational state FIRST — parked/docked/idled overrides session state.
 	// Sessions may still be running during the race window after park/dock
 	// but before sessions are killed (GH#2555).
 	switch opState {
@@ -699,6 +700,8 @@ func GetRigLED(hasWitness, hasRefinery bool, opState string) string {
 		return "🅿️"
 	case "DOCKED":
 		return "🛑"
+	case "IDLED":
+		return "💤"
 	}
 
 	if hasWitness && hasRefinery {
@@ -711,7 +714,7 @@ func GetRigLED(hasWitness, hasRefinery bool, opState string) string {
 }
 
 // rigStatePriority returns a sort priority for a rig's state.
-// Lower values sort first: active > partial > stopped > parked > docked.
+// Lower values sort first: active > partial > stopped > idled > parked > docked.
 func rigStatePriority(hasWitness, hasRefinery bool, opState string) int {
 	if hasWitness && hasRefinery {
 		return 0
@@ -720,10 +723,12 @@ func rigStatePriority(hasWitness, hasRefinery bool, opState string) int {
 		return 1
 	}
 	switch opState {
-	case "PARKED":
+	case "IDLED":
 		return 3
-	case "DOCKED":
+	case "PARKED":
 		return 4
+	case "DOCKED":
+		return 5
 	default:
 		return 2
 	}
@@ -948,6 +953,11 @@ func runRigMenu(cmd *cobra.Command, args []string) error {
 			menuArgs = append(menuArgs,
 				"   Undock", "", fmt.Sprintf("run-shell 'gt rig undock %s'", r.name),
 			)
+		} else if r.opState == "IDLED" {
+			menuArgs = append(menuArgs,
+				"   Unidle", "", fmt.Sprintf("run-shell 'gt rig unidle %s'", r.name),
+				"   Start", "", fmt.Sprintf("run-shell 'gt rig start %s'", r.name),
+			)
 		} else {
 			// Stopped but not parked/docked
 			menuArgs = append(menuArgs,
@@ -955,8 +965,8 @@ func runRigMenu(cmd *cobra.Command, args []string) error {
 			)
 		}
 
-		// Park/dock available for non-parked/docked rigs
-		if r.opState != "PARKED" && r.opState != "DOCKED" {
+		// Park/dock available for non-parked/docked/idled rigs
+		if r.opState != "PARKED" && r.opState != "DOCKED" && r.opState != "IDLED" {
 			menuArgs = append(menuArgs,
 				"   Park", "", fmt.Sprintf("run-shell 'gt rig park %s'", r.name),
 			)
@@ -1897,6 +1907,8 @@ func runRigStatus(cmd *cobra.Command, args []string) error {
 		fmt.Printf("  Status: %s (%s)\n", style.Warning.Render(opState), opSource)
 	} else if opState == "DOCKED" {
 		fmt.Printf("  Status: %s (%s)\n", style.Dim.Render(opState), opSource)
+	} else if opState == "IDLED" {
+		fmt.Printf("  Status: %s (auto-boots on demand)\n", style.Dim.Render(opState))
 	}
 
 	fmt.Printf("  Path: %s\n", r.Path)
@@ -2277,6 +2289,8 @@ func getRigOperationalState(townRoot, rigName string) (state string, source stri
 			return "PARKED", "local"
 		case "docked":
 			return "DOCKED", "local"
+		case "idled":
+			return "IDLED", "local"
 		}
 	}
 

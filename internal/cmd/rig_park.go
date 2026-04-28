@@ -18,6 +18,9 @@ const RigStatusKey = "status"
 // RigStatusParked is the value indicating a rig is parked.
 const RigStatusParked = "parked"
 
+// RigStatusIdled is the value indicating a rig was auto-idled due to inactivity.
+const RigStatusIdled = "idled"
+
 var rigParkCmd = &cobra.Command{
 	Use:   "park <rig>...",
 	Short: "Park one or more rigs (stops agents, daemon won't auto-restart)",

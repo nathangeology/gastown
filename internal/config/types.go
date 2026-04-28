@@ -113,6 +113,12 @@ type TownSettings struct {
 	// "main_branch_test", "handler").
 	// Example: ["doctor_dog", "compactor_dog"]
 	DisabledPatrols []string `json:"disabled_patrols,omitempty"`
+
+	// IdlePolicy configures automatic rig idle/boot behavior.
+	// When enabled, rigs with no activity for the configured timeout are
+	// automatically idled (witness + refinery stopped). Idled rigs are
+	// transparently booted when work is slung or nudges are sent.
+	IdlePolicy *IdlePolicy `json:"idle_policy,omitempty"`
 }
 
 // NewTownSettings creates a new TownSettings with defaults.
@@ -670,6 +676,65 @@ type RigSettings struct {
 	// Takes precedence over RoleAgents["crew"] but is overridden by explicit --agent flags.
 	// Example: {"denali": "codex", "glacier": "gemini"}
 	WorkerAgents map[string]string `json:"worker_agents,omitempty"`
+
+	// IdlePolicy configures automatic rig idle/boot behavior for this rig.
+	// Overrides the town-level idle_policy when set.
+	IdlePolicy *IdlePolicy `json:"idle_policy,omitempty"`
+}
+
+// IdlePolicy configures automatic rig idle/boot lifecycle management.
+type IdlePolicy struct {
+	// Enabled controls whether auto-idle is active (default false).
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// IdleTimeout is the duration of inactivity before a rig is auto-idled.
+	// Uses Go duration format (e.g., "30m", "1h"). Default: "30m".
+	IdleTimeout string `json:"idle_timeout,omitempty"`
+
+	// AutoBootOnSling controls whether idled rigs are automatically booted
+	// when work is slung to them (default true).
+	AutoBootOnSling *bool `json:"auto_boot_on_sling,omitempty"`
+
+	// AutoBootOnNudge controls whether idled rigs are automatically booted
+	// when a nudge targets them (default true).
+	AutoBootOnNudge *bool `json:"auto_boot_on_nudge,omitempty"`
+}
+
+// IdlePolicyEnabled returns whether the idle policy is enabled.
+func (p *IdlePolicy) IdlePolicyEnabled() bool {
+	if p == nil || p.Enabled == nil {
+		return false
+	}
+	return *p.Enabled
+}
+
+// IdleTimeoutDuration returns the idle timeout as a time.Duration.
+// Returns 30 minutes if not configured.
+func (p *IdlePolicy) IdleTimeoutDuration() time.Duration {
+	if p == nil || p.IdleTimeout == "" {
+		return 30 * time.Minute
+	}
+	d, err := time.ParseDuration(p.IdleTimeout)
+	if err != nil {
+		return 30 * time.Minute
+	}
+	return d
+}
+
+// AutoBootOnSlingEnabled returns whether auto-boot on sling is enabled (default true).
+func (p *IdlePolicy) AutoBootOnSlingEnabled() bool {
+	if p == nil || p.AutoBootOnSling == nil {
+		return true
+	}
+	return *p.AutoBootOnSling
+}
+
+// AutoBootOnNudgeEnabled returns whether auto-boot on nudge is enabled (default true).
+func (p *IdlePolicy) AutoBootOnNudgeEnabled() bool {
+	if p == nil || p.AutoBootOnNudge == nil {
+		return true
+	}
+	return *p.AutoBootOnNudge
 }
 
 // CrewConfig represents crew workspace settings for a rig.

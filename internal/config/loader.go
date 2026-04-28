@@ -1071,6 +1071,12 @@ func LoadOrCreateTownSettings(path string) (*TownSettings, error) {
 	return &settings, nil
 }
 
+// LoadTownSettings loads town settings from the standard path within a town root.
+// Returns defaults if the settings file doesn't exist.
+func LoadTownSettings(townRoot string) (*TownSettings, error) {
+	return LoadOrCreateTownSettings(filepath.Join(townRoot, "settings", "config.json"))
+}
+
 // SaveTownSettings saves town settings to a file.
 func SaveTownSettings(path string, settings *TownSettings) error {
 	if settings.Type != "town-settings" && settings.Type != "" {

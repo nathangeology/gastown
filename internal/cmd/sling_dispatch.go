@@ -113,8 +113,23 @@ func executeSling(params SlingParams) (*SlingResult, error) {
 	}
 
 	// 0. Check if rig is parked or docked before dispatching (gt-4owfd.1, gt-11y)
+	// Auto-boot idled rigs transparently (gs-v52).
 	if params.RigName != "" {
-		if blocked, reason := IsRigParkedOrDocked(townRoot, params.RigName); blocked {
+		if IsRigIdled(townRoot, params.RigName) {
+			// Check idle policy allows auto-boot on sling
+			policy := resolveIdlePolicyForRig(townRoot, params.RigName)
+			if policy != nil && policy.AutoBootOnSlingEnabled() {
+				AutoBootIdledRig(townRoot, params.RigName)
+				_ = events.LogFeed(events.TypeRigUnidled, "sling", map[string]interface{}{
+					"rig":    params.RigName,
+					"reason": "sling",
+					"bead":   params.BeadID,
+				})
+			} else {
+				result.ErrMsg = "rig idled"
+				return result, fmt.Errorf("cannot sling to idled rig %q (auto_boot_on_sling disabled)\ngt rig unidle %s", params.RigName, params.RigName)
+			}
+		} else if blocked, reason := IsRigParkedOrDocked(townRoot, params.RigName); blocked {
 			result.ErrMsg = "rig " + reason
 			undoCmd := "gt rig unpark"
 			if reason == "docked" {
