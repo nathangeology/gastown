@@ -1,0 +1,151 @@
+description = """
+Bench trial execution lifecycle.
+
+The bench agent executes a single experiment trial according to a spec,
+captures all results and environment metadata, and reports back.
+Bench agents are stateless between trials.
+
+## Bench Contract
+
+1. Receive trial bead (assigned to you)
+2. Read experiment spec from parent bead
+3. Set up environment exactly as specified
+4. Execute trial, capture everything
+5. Attach results, push artifacts, close bead, exit
+"""
+formula = "mol-bench-trial"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load trial spec"
+description = """
+Read the trial bead and its parent experiment for the full spec.
+
+```bash
+TRIAL=$(gc bd show {{issue}} --json)
+EXPERIMENT_ID=$(echo "$TRIAL" | jq -r '.[0].deps[] | select(.reason=="blocked-by") | .target')
+EXPERIMENT=$(gc bd show $EXPERIMENT_ID --json)
+```
+
+Extract from the experiment spec:
+- Branch/commit to test
+- Scenario/configuration
+- Number of runs
+- Tier (sim/KWOK/EKS)
+- Specific parameters and variables
+- Success/completion criteria
+"""
+
+[[steps]]
+id = "setup-environment"
+title = "Set up trial environment"
+needs = ["load-context"]
+description = """
+Prepare the environment exactly as the spec requires.
+
+**1. Check out the right code:**
+```bash
+git fetch origin
+git checkout <branch-from-spec>
+```
+
+**2. Capture environment metadata:**
+```bash
+cat > trial-env.json <<EOF
+{
+  "trial_id": "{{issue}}",
+  "commit": "$(git rev-parse HEAD)",
+  "branch": "$(git branch --show-current)",
+  "go_version": "$(go version 2>/dev/null || echo 'N/A')",
+  "python_version": "$(python3 --version 2>/dev/null || echo 'N/A')",
+  "rust_version": "$(rustc --version 2>/dev/null || echo 'N/A')",
+  "os": "$(uname -s) $(uname -r) $(uname -m)",
+  "hostname": "$(hostname)",
+  "timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+EOF
+```
+
+**3. Install dependencies (if needed):**
+Follow the spec. Don't add anything not in the spec.
+
+**4. Verify setup:**
+Sanity check that the environment matches expectations before running.
+"""
+
+[[steps]]
+id = "execute-trial"
+title = "Execute the trial"
+needs = ["setup-environment"]
+description = """
+Run the trial exactly as specified. Capture everything.
+
+**Wrap with timing:**
+```bash
+START=$(date +%s)
+# ... execute per spec ...
+END=$(date +%s)
+DURATION=$((END - START))
+```
+
+**Capture all output:**
+```bash
+<command-from-spec> > trial-stdout.log 2> trial-stderr.log
+EXIT_CODE=$?
+```
+
+**For GitHub Actions dispatches:**
+```bash
+gh workflow run <workflow> --repo <repo> --ref <branch>
+RUN_ID=$(gh run list --repo <repo> --branch <branch> -L 1 --json databaseId -q '.[0].databaseId')
+gh run watch $RUN_ID --repo <repo>
+gh run download $RUN_ID --repo <repo> -D results/
+```
+
+**For local execution:**
+Run in the worktree. Save all output files.
+
+**Do NOT modify the spec.** If something seems wrong, note it and
+continue. The analyst and reviewer will catch issues.
+"""
+
+[[steps]]
+id = "report-results"
+title = "Attach results and complete"
+needs = ["execute-trial"]
+description = """
+Package results and close the trial.
+
+```bash
+gc bd update {{issue}} --notes "$(cat <<'RESULTS'
+## Trial Results: {{issue}}
+
+**Exit code:** $EXIT_CODE
+**Duration:** ${DURATION}s
+**Environment:** See trial-env.json
+
+### Key Metrics
+<extract key numbers from output>
+
+### Artifacts
+- trial-env.json — environment metadata
+- trial-stdout.log — full stdout
+- trial-stderr.log — full stderr
+- results/ — downloaded artifacts (if applicable)
+
+### Notes
+<anything unexpected during execution>
+RESULTS
+)"
+
+# Commit and push artifacts
+git add trial-env.json trial-stdout.log trial-stderr.log results/
+git commit -m "trial: {{issue}} complete (${DURATION}s)"
+git push origin HEAD
+
+gc bd close {{issue}} --reason "Trial complete — exit code $EXIT_CODE, ${DURATION}s"
+gc runtime drain-ack
+exit
+```
+"""

@@ -28,7 +28,9 @@ import (
 	"github.com/steveyegge/gastown/internal/deacon"
 	"github.com/steveyegge/gastown/internal/deps"
 	"github.com/steveyegge/gastown/internal/doltserver"
+	"github.com/steveyegge/gastown/internal/envelope"
 	"github.com/steveyegge/gastown/internal/estop"
+	gtmetrics "github.com/steveyegge/gastown/internal/metrics"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/feed"
 	gitpkg "github.com/steveyegge/gastown/internal/git"
@@ -66,6 +68,11 @@ type Daemon struct {
 	// Provides a simple way to disable individual patrol dogs without editing
 	// mayor/daemon.json. Checked by isPatrolActive alongside patrolConfig.
 	disabledPatrols map[string]bool
+
+	// metricsAggregator computes throughput, quality, cost, and health
+	// metrics on each heartbeat tick and writes to a local SQLite store
+	// (Requirements 12.5, 12.6).
+	metricsAggregator *gtmetrics.Aggregator
 
 	// Mass death detection: track recent session deaths
 	deathsMu     sync.Mutex
@@ -301,20 +308,33 @@ func New(config *Config) (*Daemon, error) {
 		}
 	}
 
+	// Initialize metrics aggregator for heartbeat step 16 (Requirements 12.5, 12.6).
+	// Store location: ~/gt/.runtime/metrics.db
+	var metricsAgg *gtmetrics.Aggregator
+	metricsDBPath := filepath.Join(os.Getenv("HOME"), "gt", ".runtime", "metrics.db")
+	metricsStore, err := gtmetrics.NewStore(metricsDBPath)
+	if err != nil {
+		logger.Printf("Warning: failed to open metrics store: %v", err)
+	} else {
+		metricsAgg = gtmetrics.NewAggregator(metricsStore, config.TownRoot, nil)
+		logger.Printf("Metrics aggregator initialized (store: %s)", metricsDBPath)
+	}
+
 	return &Daemon{
-		config:          config,
-		patrolConfig:    patrolConfig,
-		disabledPatrols: disabledPatrols,
-		tmux:            tmux.NewTmux(),
-		logger:          logger,
-		ctx:             ctx,
-		cancel:          cancel,
-		doltServer:      doltServer,
-		gtPath:          gtPath,
-		bdPath:          bdPath,
-		restartTracker:  restartTracker,
-		otelProvider:    otelProvider,
-		metrics:         dm,
+		config:            config,
+		patrolConfig:      patrolConfig,
+		disabledPatrols:   disabledPatrols,
+		tmux:              tmux.NewTmux(),
+		logger:            logger,
+		ctx:               ctx,
+		cancel:            cancel,
+		doltServer:        doltServer,
+		gtPath:            gtPath,
+		bdPath:            bdPath,
+		restartTracker:    restartTracker,
+		otelProvider:      otelProvider,
+		metrics:           dm,
+		metricsAggregator: metricsAgg,
 	}, nil
 }
 
@@ -438,6 +458,12 @@ func (d *Daemon) Run() (err error) {
 			cm.scan()
 		})
 	}
+
+	// Start Mayor deterministic tick goroutine (Requirements 4.1, 4.8).
+	// Runs on a 5-minute cadence, context-cancellable, stops on daemon shutdown.
+	mayorTick := envelope.NewMayorTick(d.metricsAggregator, nil)
+	go mayorTick.Start(d.ctx)
+	d.logger.Println("Mayor tick goroutine started")
 
 	// Start KRC pruner for automatic ephemeral data cleanup
 	krcPruner, err := NewKRCPruner(d.config.TownRoot, d.logger.Printf)
@@ -867,6 +893,17 @@ func (d *Daemon) heartbeat(state *State) {
 	// 15. Rotate oversized Dolt logs (copytruncate for child process fds).
 	// daemon.log uses lumberjack for automatic rotation; this handles Dolt server logs.
 	d.rotateOversizedLogs()
+
+	// 16. Compute and store metrics (Requirements 12.5, 12.6).
+	// Runs the metrics aggregator with a 10-second context timeout.
+	// Errors are logged but do not fail the heartbeat.
+	if d.metricsAggregator != nil {
+		mctx, mcancel := context.WithTimeout(d.ctx, 10*time.Second)
+		if err := d.metricsAggregator.Tick(mctx); err != nil {
+			d.logger.Printf("Metrics aggregation error: %v", err)
+		}
+		mcancel()
+	}
 
 	// Update state
 	state.LastHeartbeat = time.Now()

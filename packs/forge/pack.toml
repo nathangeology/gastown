@@ -1,0 +1,44 @@
+# Forge — Sr. Engineer design-to-implementation workflow pack.
+#
+# Roles: architect (design lead), drafter (RFC writer), smith (implementer),
+# auditor (reviewer/gap analyst), herald (PR/upstream liaison).
+#
+# The forge cycle: design → feedback → refine → implement → review → upstream.
+# Iteration loops are the core feature, not an exception.
+
+[pack]
+name = "forge"
+schema = 2
+
+[imports.maintenance]
+source = "../maintenance"
+
+# Design lead — always running when rig is active
+[[named_session]]
+template = "architect"
+scope = "city"
+mode = "always"
+
+# RFC/doc writing pool
+[[named_session]]
+template = "drafter"
+scope = "rig"
+mode = "on_demand"
+
+# Implementation pool
+[[named_session]]
+template = "smith"
+scope = "rig"
+mode = "on_demand"
+
+# Code review & gap analysis
+[[named_session]]
+template = "auditor"
+scope = "rig"
+mode = "on_demand"
+
+# PR/upstream lifecycle management
+[[named_session]]
+template = "herald"
+scope = "rig"
+mode = "on_demand"

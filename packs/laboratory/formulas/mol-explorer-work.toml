@@ -1,0 +1,114 @@
+description = """
+Explorer work lifecycle.
+
+The explorer connects to data sources, runs ad-hoc queries, and
+produces observation beads with evidence. Explorers are data scouts —
+they report what they find, not why it happens.
+
+## Explorer Contract
+
+1. Receive observation task (assigned to you)
+2. Connect to specified data sources
+3. Query, analyze, discover patterns
+4. Document findings as structured observation
+5. Push scripts/artifacts, close bead, exit
+"""
+formula = "mol-explorer-work"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load work context"
+description = """
+Read your assigned bead and understand the exploration task.
+
+```bash
+gc bd show {{issue}} --json
+```
+
+Understand:
+- What data sources to explore
+- What questions to investigate
+- What the principal is looking for
+- Any prior observations to build on
+
+Check for related beads (prior observations, experiment context):
+```bash
+gc bd show {{issue}} --json | jq '.[0].deps'
+```
+"""
+
+[[steps]]
+id = "explore"
+title = "Connect to data and explore"
+needs = ["load-context"]
+description = """
+Do the exploration work. This is open-ended — follow the data.
+
+**Data access patterns:**
+- Parquet/CSV: Use DuckDB or Python (polars/pandas)
+- GitHub Actions: `gh run list`, `gh run download`
+- Git history: `git log`, `git diff`, `git blame`
+- APIs: curl, Python requests
+
+**Write scripts for complex queries.** Save them in your worktree.
+They must be reproducible — another agent should be able to re-run them.
+
+**Take notes as you go.** Document what you tried, what you found,
+and what didn't work. This context is valuable even if the finding
+is "nothing interesting here."
+
+**Stay focused but follow leads.** If you find something unexpected,
+document it. The principal decides whether to pursue it.
+"""
+
+[[steps]]
+id = "document-observation"
+title = "Document observation with evidence"
+needs = ["explore"]
+description = """
+Structure your findings as a formal observation.
+
+Update the bead with structured notes:
+```bash
+gc bd update {{issue}} --notes "$(cat <<'OBSERVATION'
+## Observation: <concise title>
+
+**Data source:** <what you queried>
+**Query/Script:** <path to script or inline query>
+**Period:** <time range of data>
+
+### Finding
+<what you found — specific, quantified, evidence-based>
+
+### Evidence
+<tables, statistics, key numbers>
+
+### Data Quality
+<completeness, known gaps, caveats>
+
+### Suggested Follow-ups
+<what else might be worth exploring>
+OBSERVATION
+)"
+```
+
+Commit scripts and any generated artifacts:
+```bash
+git add .
+git commit -m "observation: {{issue}} — <brief description>"
+git push origin HEAD
+```
+"""
+
+[[steps]]
+id = "complete"
+title = "Close and exit"
+needs = ["document-observation"]
+description = """
+```bash
+gc bd close {{issue}} --reason "Observation filed"
+gc runtime drain-ack
+exit
+```
+"""

@@ -1,0 +1,27 @@
+# 2026/03/20 15:39:31.786242 [TestPropertyTransitionEventCompleteness] [rapid] draw pathLen: 5
+# 2026/03/20 15:39:31.786254 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:39:31.786257 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:39:31.786275 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:39:31.786277 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 1
+# 2026/03/20 15:39:31.786279 [TestPropertyTransitionEventCompleteness] [rapid] draw nextIdx: 0
+# 2026/03/20 15:39:31.786285 [TestPropertyTransitionEventCompleteness] step 4: valid transition TIMED_OUT→RETRYING returned error: invalid transition from TIMED_OUT to RETRYING: retries exhausted (0/0)
+# 
+v0.4.8#12718083159706553529
+0x0
+0x6b74f03291620
+0x4
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x1
+0x0
+0x0
+0x0

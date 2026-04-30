@@ -1,0 +1,11 @@
+# 2026/03/20 15:34:35.504199 [TestPropertyWallTimeTimeout] [rapid] draw maxWallTime: 1000001
+# 2026/03/20 15:34:35.504218 [TestPropertyWallTimeTimeout] [rapid] draw elapsed: 1000000
+# 2026/03/20 15:34:35.504219 [TestPropertyWallTimeTimeout] CheckTimeout()=true, want false (elapsed=1ms, maxWallTime=1.000001ms)
+# 
+v0.4.8#273862215182900689
+0x0
+0x0
+0x1
+0x400cd78b6c2d
+0x37a8be3ee8c49
+0x0

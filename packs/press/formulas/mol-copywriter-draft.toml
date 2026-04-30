@@ -1,0 +1,44 @@
+description = """
+Copywriter document drafting lifecycle.
+Reads commission (template + sources + audience), produces a first draft.
+"""
+formula = "mol-copywriter-draft"
+version = 1
+
+[[steps]]
+id = "load-commission"
+title = "Read commission and sources"
+description = """
+```bash
+gc bd show {{issue}} --json | jq -r '.[0].notes'
+```
+Extract: template name, source documents, audience, tone, length.
+Read the template from `templates/<name>.md`.
+Read all referenced source material.
+"""
+
+[[steps]]
+id = "draft"
+title = "Write the document"
+needs = ["load-commission"]
+description = """
+Follow the template structure. Synthesize from sources.
+Match the specified tone and audience. Self-edit one pass:
+cut fluff, verify claims have sources, check length.
+Save to `docs/<document-name>.md`.
+"""
+
+[[steps]]
+id = "complete"
+title = "Commit and exit"
+needs = ["draft"]
+description = """
+```bash
+git add docs/
+git commit -m "docs: draft <document-name>"
+git push origin HEAD
+gc bd close {{issue}} --reason "Draft complete"
+gc runtime drain-ack
+exit
+```
+"""

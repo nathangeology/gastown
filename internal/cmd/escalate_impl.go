@@ -236,7 +236,7 @@ func runEscalateList(cmd *cobra.Command, args []string) error {
 	var issues []*beads.Issue
 	if escalateListAll {
 		// List all (open and closed)
-		out, err := bd.Run("list", "--label=gt:escalation", "--status=all", "--json")
+		out, err := bd.Run("list", "--label=gt:escalation", "--status=all", "--json", "--flat")
 		if err != nil {
 			return fmt.Errorf("listing escalations: %w", err)
 		}

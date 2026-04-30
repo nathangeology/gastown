@@ -1,0 +1,55 @@
+# Laboratory — scientific experiment workflow pack.
+#
+# Roles: principal (research coordinator), explorer (data scout),
+# bench (trial executor), analyst (statistician), scribe (reporter),
+# reviewer (adversarial critic).
+#
+# The research cycle: explore → hypothesize → design → execute → analyze →
+# report → review → loop. Exploration feeds back at every stage.
+#
+# Referenced by rigs[].pack:
+#   workspace.pack → expands city-scoped agents only (principal)
+#   rigs[].pack    → expands rig agents (explorer, bench, analyst, scribe, reviewer)
+
+[pack]
+name = "laboratory"
+schema = 2
+
+[imports.maintenance]
+source = "../maintenance"
+
+# Research coordinator — always running when lab is active
+[[named_session]]
+template = "principal"
+scope = "city"
+mode = "always"
+
+# Data exploration pool — spun up for data discovery
+[[named_session]]
+template = "explorer"
+scope = "rig"
+mode = "on_demand"
+
+# Trial execution pool — spun up per experiment
+[[named_session]]
+template = "bench"
+scope = "rig"
+mode = "on_demand"
+
+# Statistical analysis — wakes when trials complete
+[[named_session]]
+template = "analyst"
+scope = "rig"
+mode = "on_demand"
+
+# Report writing — wakes when findings ready
+[[named_session]]
+template = "scribe"
+scope = "rig"
+mode = "on_demand"
+
+# Adversarial review — wakes when report ready
+[[named_session]]
+template = "reviewer"
+scope = "rig"
+mode = "on_demand"

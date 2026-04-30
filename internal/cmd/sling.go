@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/envelope"
 	"github.com/steveyegge/gastown/internal/events"
 	"github.com/steveyegge/gastown/internal/lock"
 	"github.com/steveyegge/gastown/internal/mail"
@@ -700,6 +702,13 @@ func runSling(cmd *cobra.Command, args []string) (retErr error) {
 		}
 	}
 
+	// Envelope validation: wrap polecat dispatch with typed I/O contract.
+	// Skip when rig has no envelope config (legacy mode — Requirement 15.4).
+	var slingEnvelope *envelope.Envelope
+	if strings.Contains(targetAgent, "/polecats/") {
+		slingEnvelope = validatePolecatEnvelope(townRoot, targetAgent, beadID, formulaName)
+	}
+
 	// Display what we're doing
 	if formulaName != "" {
 		fmt.Printf("%s Slinging formula %s on %s to %s...\n", style.Bold.Render("🎯"), formulaName, beadID, targetAgent)
@@ -960,6 +969,12 @@ func runSling(cmd *cobra.Command, args []string) (retErr error) {
 		ReviewOnly:       slingReviewOnly,
 		FormulaVars:      strings.Join(slingVars, "\n"),
 	}
+	// Store envelope state in bead metadata if envelope validation ran.
+	if slingEnvelope != nil {
+		if envJSON, err := json.Marshal(slingEnvelope); err == nil {
+			fieldUpdates.EnvelopeState = string(envJSON)
+		}
+	}
 	if err := storeFieldsInBead(beadID, fieldUpdates); err != nil {
 		// Warn but don't fail - polecat will still complete work
 		fmt.Printf("%s Could not store fields in bead: %v\n", style.Dim.Render("Warning:"), err)
@@ -1032,6 +1047,75 @@ func runSling(cmd *cobra.Command, args []string) (retErr error) {
 	}
 
 	return nil
+}
+
+// validatePolecatEnvelope checks if the target rig has envelope config and, if so,
+// creates a polecat envelope, validates the PolecatInput contract, and transitions
+// through INITIALIZING → VALIDATING_INPUT → DISPATCHED. Returns the envelope on
+// success (for later state storage), or nil if the rig has no envelope config
+// (legacy mode — Requirement 15.4). On validation failure, transitions to FAILED,
+// logs errors, and returns nil (caller should abort).
+//
+// Requirements: 1.3, 1.4, 3.1, 3.5, 15.1, 15.4
+func validatePolecatEnvelope(townRoot, targetAgent, beadID, formulaName string) *envelope.Envelope {
+	// Extract rig name from target agent (e.g., "gastown/polecats/Toast" → "gastown")
+	rigName := strings.SplitN(targetAgent, "/", 2)[0]
+	if rigName == "" {
+		return nil
+	}
+
+	// Check for envelope config on the rig. No config = legacy mode, skip.
+	rigDir := filepath.Join(townRoot, rigName)
+	envCfg := envelope.LoadRigEnvelopeConfig(rigDir)
+	if envCfg == nil {
+		return nil
+	}
+
+	// Look up the polecat envelope definition from the default registry.
+	registry := envelope.NewDefaultRegistry()
+	def, err := registry.Lookup(envelope.RolePolecat)
+	if err != nil {
+		fmt.Printf("%s Envelope registry error: %v (proceeding without envelope)\n",
+			style.Dim.Render("Warning:"), err)
+		return nil
+	}
+
+	// Create envelope instance.
+	env := envelope.New(def, "env-"+beadID)
+
+	// Transition: INITIALIZING → VALIDATING_INPUT
+	if err := env.Transition(envelope.StateValidatingInput); err != nil {
+		fmt.Printf("%s Envelope transition error: %v (proceeding without envelope)\n",
+			style.Dim.Render("Warning:"), err)
+		return nil
+	}
+
+	// Validate PolecatInput contract.
+	input := envelope.PolecatInput{
+		BeadID:      beadID,
+		FormulaName: formulaName,
+		RigName:     rigName,
+	}
+	if errs := envelope.ValidateInput(input); len(errs) > 0 {
+		// Transition to FAILED and log validation errors.
+		_ = env.Transition(envelope.StateFailed)
+		for _, ve := range errs {
+			fmt.Printf("%s Envelope validation: %s — %s\n",
+				style.Warning.Render("⚠"), ve.Field, ve.Message)
+		}
+		return nil
+	}
+
+	// Transition: VALIDATING_INPUT → DISPATCHED
+	if err := env.Transition(envelope.StateDispatched); err != nil {
+		fmt.Printf("%s Envelope transition error: %v (proceeding without envelope)\n",
+			style.Dim.Render("Warning:"), err)
+		return nil
+	}
+
+	fmt.Printf("%s Envelope: polecat dispatch validated (state=%s)\n",
+		style.Bold.Render("✓"), env.State)
+	return env
 }
 
 // checkCrossRigGuard validates that a bead's prefix matches the target rig.

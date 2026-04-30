@@ -1,0 +1,21 @@
+# Scientific explorers — themed pool names
+darwin
+curie
+faraday
+lovelace
+rosalind
+mendel
+galileo
+hypatia
+feynman
+noether
+pasteur
+mcclintock
+tesla
+goodall
+turing
+leavitt
+hopper
+chien-shiung
+herschel
+meitner

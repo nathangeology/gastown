@@ -1,0 +1,58 @@
+description = """
+Drafter RFC writing lifecycle.
+
+The drafter writes or revises design document sections following
+upstream project conventions. Given a brief from the architect,
+produces structured technical prose.
+"""
+formula = "mol-drafter-rfc"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load brief and study conventions"
+description = """
+Read the RFC bead for the architect's brief.
+
+```bash
+gc bd show {{issue}} --json | jq -r '.[0].notes'
+```
+
+Study existing RFCs in the repo:
+```bash
+ls designs/*.md
+```
+Read 2-3 for structure, tone, and depth. Match the project's style.
+"""
+
+[[steps]]
+id = "write"
+title = "Write the RFC section"
+needs = ["load-context"]
+description = """
+Write the document or section as specified in the brief.
+
+- Follow upstream conventions discovered in load-context
+- Back claims with issue links and data
+- Include Alternatives Considered if writing a full RFC
+- Be explicit about scope boundaries
+- Name risks honestly
+
+Save to `designs/<name>.md` or edit the existing file as directed.
+"""
+
+[[steps]]
+id = "complete"
+title = "Commit, push, and exit"
+needs = ["write"]
+description = """
+```bash
+git add designs/
+git commit -m "docs: <RFC title or section description>"
+git push origin HEAD
+
+gc bd close {{issue}} --reason "Draft complete"
+gc runtime drain-ack
+exit
+```
+"""

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/metrics"
 )
 
 //go:embed static
@@ -456,7 +457,18 @@ func generateCSRFToken() string {
 
 // NewDashboardMux creates an HTTP handler that serves both the dashboard and API.
 // webCfg may be nil, in which case defaults are used.
+// Metrics endpoints are not registered; use NewDashboardMuxWithMetrics to enable them.
 func NewDashboardMux(fetcher ConvoyFetcher, webCfg *config.WebTimeoutsConfig) (http.Handler, error) {
+	return newDashboardMux(fetcher, webCfg, nil)
+}
+
+// NewDashboardMuxWithMetrics creates the dashboard mux with metrics routes.
+// If agg is nil the /metrics endpoints are not registered.
+func NewDashboardMuxWithMetrics(fetcher ConvoyFetcher, webCfg *config.WebTimeoutsConfig, agg *metrics.Aggregator) (http.Handler, error) {
+	return newDashboardMux(fetcher, webCfg, agg)
+}
+
+func newDashboardMux(fetcher ConvoyFetcher, webCfg *config.WebTimeoutsConfig, agg *metrics.Aggregator) (http.Handler, error) {
 	if webCfg == nil {
 		webCfg = config.DefaultWebTimeoutsConfig()
 	}
@@ -483,6 +495,10 @@ func NewDashboardMux(fetcher ConvoyFetcher, webCfg *config.WebTimeoutsConfig) (h
 	mux := http.NewServeMux()
 	mux.Handle("/api/", apiHandler)
 	mux.Handle("/static/", http.StripPrefix("/static/", staticHandler))
+
+	// Register metrics routes before the catch-all "/" handler.
+	RegisterMetricsRoutes(mux, agg)
+
 	mux.Handle("/", convoyHandler)
 
 	return mux, nil

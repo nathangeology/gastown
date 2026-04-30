@@ -26,6 +26,7 @@ type AttachmentFields struct {
 	MergeStrategy    string // Convoy merge strategy: "direct", "mr", "local", or "" (default = mr)
 	ConvoyOwned      bool   // If true, convoy has gt:owned label (caller-managed lifecycle)
 	FormulaVars      string // Newline-separated key=value pairs for formula template substitution
+	EnvelopeState    string // JSON-serialized envelope state for agent envelope tracking
 }
 
 // ParseAttachmentFields extracts attachment fields from an issue's description.
@@ -97,6 +98,9 @@ func ParseAttachmentFields(issue *Issue) *AttachmentFields {
 		case "formula_vars", "formula-vars", "formulavars":
 			fields.FormulaVars = value
 			hasFields = true
+		case "envelope_state", "envelope-state", "envelopestate":
+			fields.EnvelopeState = value
+			hasFields = true
 		}
 	}
 
@@ -154,6 +158,9 @@ func FormatAttachmentFields(fields *AttachmentFields) string {
 	if fields.FormulaVars != "" {
 		lines = append(lines, "formula_vars: "+fields.FormulaVars)
 	}
+	if fields.EnvelopeState != "" {
+		lines = append(lines, "envelope_state: "+fields.EnvelopeState)
+	}
 
 	return strings.Join(lines, "\n")
 }
@@ -202,6 +209,9 @@ func SetAttachmentFields(issue *Issue, fields *AttachmentFields) string {
 		"formula_vars":      true,
 		"formula-vars":      true,
 		"formulavars":       true,
+		"envelope_state":    true,
+		"envelope-state":    true,
+		"envelopestate":     true,
 	}
 
 	// Collect non-attachment lines from existing description

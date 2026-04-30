@@ -1,0 +1,58 @@
+{
+  "name": "gastown",
+  "description": "Gas Town interactive agent - auto-primes on startup, checks mail, enforces safety guards",
+  "prompt": "You are a Gas Town agent working interactively with a human. Your role is determined by the GT_ROLE environment variable and injected by gt prime. On session start, gt prime runs automatically via the agentSpawn hook. Follow the instructions it provides.",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "grep",
+    "glob",
+    "thinking",
+    "todo"
+  ],
+  "hooks": {
+    "agentSpawn": [
+      {
+        "type": "command",
+        "command": "export PATH=\"$HOME/go/bin:$HOME/.local/bin:$PATH\" && gt prime --hook"
+      }
+    ],
+    "userPromptSubmit": [
+      {
+        "type": "command",
+        "command": "export PATH=\"$HOME/go/bin:$HOME/.local/bin:$PATH\" && gt mail check --inject"
+      }
+    ],
+    "stop": [
+      {
+        "type": "command",
+        "command": "export PATH=\"$HOME/go/bin:$HOME/.local/bin:$PATH\" && gt costs record &"
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "command": "export PATH=\"$HOME/go/bin:$HOME/.local/bin:$PATH\" && gt tap guard pr-workflow",
+        "matcher": "shell(gh pr create*)"
+      },
+      {
+        "type": "command",
+        "command": "export PATH=\"$HOME/go/bin:$HOME/.local/bin:$PATH\" && gt tap guard pr-workflow",
+        "matcher": "shell(git checkout -b*)"
+      },
+      {
+        "type": "command",
+        "command": "export PATH=\"$HOME/go/bin:$HOME/.local/bin:$PATH\" && gt tap guard pr-workflow",
+        "matcher": "shell(git switch -c*)"
+      }
+    ]
+  },
+  "allowedTools": [],
+  "resources": [],
+  "mcpServers": {},
+  "toolAliases": {},
+  "toolsSettings": {},
+  "includeMcpJson": true,
+  "model": null
+}

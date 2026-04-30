@@ -95,7 +95,7 @@ func TestNewAdapter(t *testing.T) {
 		{"claudecode", "claudecode", false, "claudecode"},
 		{"empty defaults to claudecode", "", false, "claudecode"},
 		{"opencode", "opencode", false, "opencode"},
-		{"unknown", "kiro", true, ""},
+		{"unknown", "kiro", false, "claudecode"}, // Kiro uses same JSONL format as Claude
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -113,5 +113,12 @@ func TestNewAdapter(t *testing.T) {
 				t.Errorf("AgentType() = %q, want %q", a.AgentType(), tt.wantType)
 			}
 		})
+	}
+}
+
+func TestNewAdapter_UnknownReturnsNil(t *testing.T) {
+	a := NewAdapter("totally-unknown-agent")
+	if a != nil {
+		t.Errorf("expected nil adapter for unknown agent type")
 	}
 }

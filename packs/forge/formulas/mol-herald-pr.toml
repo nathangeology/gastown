@@ -1,0 +1,64 @@
+description = """
+Herald PR maintenance lifecycle.
+
+The herald manages upstream PR lifecycle: rebasing, CI fixes,
+feedback collection, and response drafting.
+"""
+formula = "mol-herald-pr"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load PR task"
+description = """
+Read the pr-task bead for what needs doing.
+
+```bash
+gc bd show {{issue}} --json | jq -r '.[0].notes'
+```
+
+Common task types:
+- Rebase on upstream main
+- Fix CI failure
+- Collect reviewer feedback
+- Draft response to reviewer comment
+- Update PR description
+"""
+
+[[steps]]
+id = "execute"
+title = "Execute PR maintenance"
+needs = ["load-context"]
+description = """
+Perform the task. Key protocols:
+
+**Rebase:**
+```bash
+git fetch upstream main
+git rebase upstream/main
+# Resolve conflicts if any
+go build ./... && go test ./...
+git push origin HEAD --force-with-lease
+```
+
+**CI fix:** Read the failure log, fix the issue, push.
+
+**Feedback collection:** Read PR comments via `gh pr view <num> --comments`,
+file feedback beads for substantive comments.
+
+**Response drafting:** Write technical responses, push code fixes if needed.
+"""
+
+[[steps]]
+id = "complete"
+title = "Push and exit"
+needs = ["execute"]
+description = """
+```bash
+git push origin HEAD 2>/dev/null  # May already be pushed
+
+gc bd close {{issue}} --reason "PR task complete"
+gc runtime drain-ack
+exit
+```
+"""
