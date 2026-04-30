@@ -1,0 +1,64 @@
+description = """
+Auditor review and gap analysis lifecycle.
+
+The auditor reviews code and RFCs, and produces gap analyses comparing
+implementation against design. The quality gate of the forge.
+"""
+formula = "mol-auditor-review"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load review target and design context"
+description = """
+Read the review/gap-analysis bead.
+
+```bash
+gc bd show {{issue}} --json
+```
+
+For gap analysis: read BOTH the implementation code AND the RFC.
+For code review: read the code AND the design it implements.
+For RFC review: read the RFC AND upstream conventions.
+
+Never review in isolation — always compare against the reference.
+"""
+
+[[steps]]
+id = "evaluate"
+title = "Perform review or gap analysis"
+needs = ["load-context"]
+description = """
+Work through the relevant checklist from the auditor prompt.
+
+**For code review:** Design fidelity, upstream acceptance, code quality,
+convention compliance, missing tests.
+
+**For RFC review:** Completeness, evidence, upstream fit, scope.
+
+**For gap analysis:** Missing features, extra features, behavioral
+divergence, test gaps, API divergence.
+
+Spot-check claims. Don't just read — verify.
+"""
+
+[[steps]]
+id = "render-verdict"
+title = "Write review and file follow-ups"
+needs = ["evaluate"]
+description = """
+Produce the review in standard format. Attach to the bead.
+
+If REVISE: file specific fix beads for each issue:
+```bash
+gc bd create "Fix: <specific issue>" \
+  -t implementation --deps discovered-from:{{issue}} --json
+```
+
+```bash
+gc bd update {{issue}} --notes "$(cat review.md)"
+gc bd close {{issue}} --reason "<APPROVE|REVISE|RETHINK>: <summary>"
+gc runtime drain-ack
+exit
+```
+"""

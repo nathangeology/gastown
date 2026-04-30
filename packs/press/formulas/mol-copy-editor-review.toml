@@ -1,0 +1,36 @@
+description = """
+Copy-editor substance review lifecycle.
+Reviews drafts for clarity, accuracy, logic, and tone.
+"""
+formula = "mol-copy-editor-review"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Read draft and source material"
+description = """
+Read the draft document. Also read the original commission
+and source material to verify accuracy.
+"""
+
+[[steps]]
+id = "review"
+title = "Review for substance"
+needs = ["load-context"]
+description = """
+Work through the copy-editor checklist: accuracy, clarity, logic, tone.
+Produce line notes and structural notes.
+"""
+
+[[steps]]
+id = "verdict"
+title = "Render verdict"
+needs = ["review"]
+description = """
+```bash
+gc bd update {{issue}} --notes "$(cat revision.md)"
+gc bd close {{issue}} --reason "<PUBLISH|REVISE|REWRITE>: <summary>"
+gc runtime drain-ack
+exit
+```
+"""

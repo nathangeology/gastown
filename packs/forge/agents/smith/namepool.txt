@@ -1,0 +1,16 @@
+# Implementation smiths — metalworking themed
+anvil
+bellows
+crucible
+drawplate
+forge-hammer
+ingot
+mandrel
+quench
+rivet
+swage
+tongs
+temper
+weld
+alloy
+billet

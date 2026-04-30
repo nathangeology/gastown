@@ -1,0 +1,136 @@
+description = """
+Analyst findings lifecycle.
+
+The analyst aggregates raw data from completed trials, runs statistical
+analysis, and produces structured findings with confidence intervals,
+effect sizes, and clear verdicts on significance.
+
+## Analyst Contract
+
+1. Receive findings task (blocked-by trial beads)
+2. Aggregate raw data from all completed trials
+3. Clean, validate, analyze
+4. Produce structured findings with statistical rigor
+5. Push analysis code, close bead, exit
+"""
+formula = "mol-analyst-findings"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load experiment context and trial data"
+description = """
+Read the findings bead, its parent experiment, and all completed trials.
+
+```bash
+FINDINGS=$(gc bd show {{issue}} --json)
+# Find parent experiment
+EXPERIMENT_ID=$(echo "$FINDINGS" | jq -r '.[0].deps[] | select(.reason=="blocked-by") | .target' | head -1)
+EXPERIMENT=$(gc bd show $EXPERIMENT_ID --json)
+
+# Find all trials for this experiment
+TRIALS=$(gc bd list --type=trial --status=closed --json)
+# Filter for trials that are children of this experiment
+```
+
+Collect raw data from trial beads — notes, artifact paths, worktree locations.
+"""
+
+[[steps]]
+id = "aggregate-and-clean"
+title = "Aggregate and validate data"
+needs = ["load-context"]
+description = """
+Pull raw data from all trials into a single analysis dataset.
+
+**Validate:**
+- All expected trials completed (check against experiment spec)
+- No missing data fields
+- Environment consistency across trials (same OS, same deps)
+- Identify and document outliers (don't silently remove them)
+
+**Document exclusions:**
+If any trials must be excluded, document why explicitly.
+The reviewer will check this.
+"""
+
+[[steps]]
+id = "analyze"
+title = "Run statistical analysis"
+needs = ["aggregate-and-clean"]
+description = """
+Perform the analysis appropriate to the experiment design.
+
+**Always compute:**
+- Descriptive stats per group (n, mean, median, std, CV, min, max, IQR)
+- Effect size (Cohen's d for two-group, eta-squared for multi-group)
+- 95% confidence intervals on the effect
+- Appropriate hypothesis test (t-test, Mann-Whitney, ANOVA, Kruskal-Wallis)
+- Power analysis (observed power, n needed for 80% power)
+
+**Check assumptions before choosing tests:**
+- Normality: Shapiro-Wilk test, Q-Q plots
+- Equal variance: Levene's test
+- Independence: verify from experimental design
+
+**If assumptions violated:**
+- Use non-parametric alternatives
+- Document why the parametric test doesn't apply
+- Consider bootstrap confidence intervals
+
+**Save all analysis code.** It must be reproducible.
+"""
+
+[[steps]]
+id = "produce-findings"
+title = "Write structured findings"
+needs = ["analyze"]
+description = """
+Produce findings in the standard format.
+
+```bash
+gc bd update {{issue}} --notes "$(cat <<'FINDINGS'
+## Findings: <experiment name>
+
+**Verdict:** SIGNIFICANT / NOT SIGNIFICANT / INCONCLUSIVE / UNDERPOWERED
+
+### Summary
+<what was tested, what was found, confidence level>
+
+### Data Quality
+- Total trials: N (M excluded for: <reasons>)
+- Missing data: <fields, counts>
+- Outliers: <detection method, count, handling>
+
+### Descriptive Statistics
+| Group | n | Mean | Median | Std | CV | Min | Max |
+|-------|---|------|--------|-----|----|-----|-----|
+
+### Hypothesis Test
+- Test: <which test and why>
+- Assumptions: <checked how, results>
+- Result: <test statistic, df, p-value, CI>
+- Effect size: <measure, value, interpretation>
+
+### Power Analysis
+- Observed effect: <size>
+- Power at current n: <percentage>
+- n needed for 80% power: <number>
+
+### Limitations
+<confounders, data gaps, assumption violations>
+
+### Recommendation
+<accept findings, gather more data, redesign>
+FINDINGS
+)"
+
+git add *.py *.md results/
+git commit -m "findings: {{issue}} — <verdict>"
+git push origin HEAD
+
+gc bd close {{issue}} --reason "<verdict>: <one-line summary>"
+gc runtime drain-ack
+exit
+```
+"""

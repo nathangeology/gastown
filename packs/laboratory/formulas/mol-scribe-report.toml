@@ -1,0 +1,76 @@
+description = """
+Scribe report lifecycle.
+
+The scribe turns analyst findings into human-readable reports and
+maintains the lab notebook. Reports are committed to the rig repo.
+"""
+formula = "mol-scribe-report"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load findings and experiment context"
+description = """
+Read the report bead, its parent findings, and the experiment chain.
+
+```bash
+REPORT=$(gc bd show {{issue}} --json)
+FINDINGS_ID=$(echo "$REPORT" | jq -r '.[0].deps[] | select(.reason=="blocked-by") | .target')
+FINDINGS=$(gc bd show $FINDINGS_ID --json)
+```
+
+Also read the original experiment design and any observations that
+triggered it. The report should tell the full story.
+"""
+
+[[steps]]
+id = "write-report"
+title = "Write the experiment report"
+needs = ["load-context"]
+description = """
+Create a structured report in `docs/reports/<experiment-name>.md`.
+
+Follow the report structure from the scribe prompt:
+- Summary, Background, Methodology, Results, Discussion,
+  What We Don't Know, Recommendations, References
+
+**Writing standards:**
+- Be precise with numbers
+- Show data in tables
+- Separate observation from interpretation
+- Acknowledge uncertainty
+- "What We Don't Know" is the most important section
+"""
+
+[[steps]]
+id = "update-notebook"
+title = "Update the lab notebook"
+needs = ["write-report"]
+description = """
+Append a summary entry to `docs/lab-notebook.md`.
+
+Create the file if it doesn't exist:
+```bash
+mkdir -p docs
+[ -f docs/lab-notebook.md ] || echo "# Lab Notebook" > docs/lab-notebook.md
+```
+
+Append the entry with experiment summary, verdict, and links.
+"""
+
+[[steps]]
+id = "complete"
+title = "Commit, push, and exit"
+needs = ["update-notebook"]
+description = """
+```bash
+git add docs/
+git commit -m "report: <experiment-name>"
+git push origin HEAD
+
+gc bd update {{issue}} --notes "Report: docs/reports/<experiment-name>.md"
+gc bd close {{issue}} --reason "Report written"
+gc runtime drain-ack
+exit
+```
+"""

@@ -1,0 +1,74 @@
+description = """
+Smith implementation lifecycle.
+
+The smith implements features from design specs. Writes production-quality
+code with tests, following project conventions and quality gates.
+"""
+formula = "mol-smith-implement"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load spec and study codebase"
+description = """
+Read the implementation bead for the architect's spec.
+
+```bash
+gc bd show {{issue}} --json | jq -r '.[0].notes'
+```
+
+Read the RFC/design doc referenced in the spec.
+Read existing code in the relevant packages for conventions.
+Understand naming, error handling, test patterns before writing.
+"""
+
+[[steps]]
+id = "implement"
+title = "Write code and tests"
+needs = ["load-context"]
+description = """
+Implement per the spec. Key rules:
+
+- **Design fidelity** — implement what the RFC says
+- **Convention match** — follow existing code patterns
+- **Test edge cases** — especially RFC Risks section items
+- **Logical commits** — each commit is a coherent unit
+
+If you discover the design is wrong or incomplete, note it in the
+bead and mail the architect. Don't silently deviate.
+"""
+
+[[steps]]
+id = "quality-gate"
+title = "Run quality gates"
+needs = ["implement"]
+description = """
+Run the project's full quality suite before pushing:
+
+```bash
+# Build
+go build ./... 2>&1 || { echo "BUILD FAILED"; exit 1; }
+
+# Test
+go test ./... 2>&1 || { echo "TESTS FAILED"; exit 1; }
+
+# Lint (if available)
+golangci-lint run 2>&1 || echo "LINT WARNINGS (review before pushing)"
+```
+
+Fix any failures. Don't push code that fails CI.
+"""
+
+[[steps]]
+id = "complete"
+title = "Push and exit"
+needs = ["quality-gate"]
+description = """
+```bash
+git push origin HEAD
+
+gc bd close {{issue}} --reason "Implementation complete"
+gc runtime drain-ack
+exit
+```
+"""

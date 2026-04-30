@@ -1,0 +1,40 @@
+description = """
+Stylist template and style guide lifecycle.
+Creates templates from examples, maintains style guide, reviews form.
+"""
+formula = "mol-stylist-work"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Read task"
+description = """
+Determine task type: template creation, style guide update, or style review.
+For template creation: read example documents.
+For style review: read draft + style guide.
+"""
+
+[[steps]]
+id = "execute"
+title = "Produce output"
+needs = ["load-context"]
+description = """
+For templates: extract structure from examples, write `templates/<name>.md`.
+For style guide: add/revise entries in `style-guide.md`.
+For style review: produce revision notes on formatting and terminology.
+"""
+
+[[steps]]
+id = "complete"
+title = "Commit and exit"
+needs = ["execute"]
+description = """
+```bash
+git add templates/ style-guide.md
+git commit -m "docs: <template/style update>"
+git push origin HEAD
+gc bd close {{issue}} --reason "Complete"
+gc runtime drain-ack
+exit
+```
+"""

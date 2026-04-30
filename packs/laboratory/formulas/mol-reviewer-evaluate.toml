@@ -1,0 +1,107 @@
+description = """
+Reviewer evaluation lifecycle.
+
+The reviewer evaluates experiment reports for scientific rigor.
+Deliberately adversarial — finds reasons conclusions might be wrong.
+Produces ACCEPT / REVISE / REJECT verdicts.
+"""
+formula = "mol-reviewer-evaluate"
+version = 1
+
+[[steps]]
+id = "load-context"
+title = "Load report and full experiment chain"
+description = """
+Read the review bead, the report, findings, experiment design,
+and trial data. Independent verification requires access to the
+raw data, not just the scribe's summary.
+
+```bash
+REVIEW=$(gc bd show {{issue}} --json)
+REPORT_ID=$(echo "$REVIEW" | jq -r '.[0].deps[] | select(.reason=="blocked-by") | .target')
+REPORT=$(gc bd show $REPORT_ID --json)
+# Walk the dependency chain back to findings, experiment, trials
+```
+"""
+
+[[steps]]
+id = "evaluate"
+title = "Evaluate methodology, analysis, and conclusions"
+needs = ["load-context"]
+description = """
+Work through the review checklist from the reviewer prompt.
+
+**Methodology:** Is the hypothesis falsifiable? Are controls adequate?
+Is the sample size justified? Are variables isolated?
+
+**Analysis:** Is the statistical test appropriate? Are assumptions
+checked? Are effect sizes reported? Are confidence intervals provided?
+
+**Conclusions:** Do they follow from the data? Are alternative
+explanations considered? Are limitations acknowledged?
+
+**Reproducibility:** Is everything captured? Can another agent re-run
+the analysis and get the same results?
+
+**Spot-check the data.** Don't just read the report — pull a sample
+of raw trial data and verify the analyst's numbers independently.
+"""
+
+[[steps]]
+id = "render-verdict"
+title = "Write review and render verdict"
+needs = ["evaluate"]
+description = """
+Produce the review in standard format.
+
+```bash
+gc bd update {{issue}} --notes "$(cat <<'REVIEW'
+## Review: <experiment name>
+
+**Verdict:** ACCEPT / REVISE / REJECT
+
+### Methodology Assessment
+<what's sound, what's not>
+
+### Analysis Assessment
+<statistical rigor, appropriate tests, correct interpretation>
+
+### Conclusions Assessment
+<do they follow from the data?>
+
+### Specific Issues
+1. <issue — severity — what to do about it>
+
+### Recommendation
+<what should happen next>
+REVIEW
+)"
+
+gc bd update {{issue}} --set-metadata verdict=<ACCEPT|REVISE|REJECT>
+```
+
+**If ACCEPT:**
+```bash
+gc bd close {{issue}} --reason "ACCEPT: <summary>"
+```
+
+**If REVISE:**
+```bash
+# Reopen experiment for principal to address concerns
+gc bd update <experiment-id> --status=open \
+  --assignee=principal \
+  --notes "REVISE: <specific concerns from review>"
+gc bd close {{issue}} --reason "REVISE: <summary>"
+```
+
+**If REJECT:**
+```bash
+gc bd close {{issue}} --reason "REJECT: <summary>"
+gc bd close <experiment-id> --reason "REJECTED by reviewer: <reason>"
+```
+
+```bash
+gc runtime drain-ack
+exit
+```
+"""

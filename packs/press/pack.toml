@@ -1,0 +1,39 @@
+# Press — document production workflow pack.
+#
+# Roles: editor-in-chief (coordinator), copywriter (drafter),
+# copy-editor (substance reviewer), stylist (style/template),
+# typesetter (format/publish).
+#
+# The press cycle: structure → draft → edit → polish → publish.
+
+[pack]
+name = "press"
+schema = 2
+
+[imports.maintenance]
+source = "../maintenance"
+
+[[named_session]]
+template = "editor-in-chief"
+scope = "city"
+mode = "always"
+
+[[named_session]]
+template = "copywriter"
+scope = "rig"
+mode = "on_demand"
+
+[[named_session]]
+template = "copy-editor"
+scope = "rig"
+mode = "on_demand"
+
+[[named_session]]
+template = "stylist"
+scope = "rig"
+mode = "on_demand"
+
+[[named_session]]
+template = "typesetter"
+scope = "rig"
+mode = "on_demand"

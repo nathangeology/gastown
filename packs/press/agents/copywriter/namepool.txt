@@ -1,0 +1,11 @@
+# Copywriters — journalism themed
+byline
+column
+dispatch
+feature
+headline
+lede
+masthead
+scoop
+stringer
+wire
